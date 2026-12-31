@@ -45,7 +45,21 @@ enum class GameSfxCue {
     DABERNA_CHIP_PLACE,
     GEM_CHIP_CLINK,
     CARD_PURCHASE_CHIME,
-    NOBLE_VISIT_FANFARE
+    NOBLE_VISIT_FANFARE,
+    SLAP_THUD,
+    HAND_BUZZER,
+    CARD_PASS_WHOOSH,
+    BLUFF_EXPOSE_STING,
+    WRONG_BUZZ,
+    CHALK_SCRATCH,
+    CHALK_ERASE,
+    GUESS_CORRECT_DING,
+    CLOSE_GUESS_PING,
+    STREAK_UP,
+    TIMER_TICK_SOFT,
+    TIMER_TICK_URGENT,
+    EMOTE_POP,
+    AWARD_STAMP
 }
 
 /**
@@ -63,6 +77,7 @@ object GameSfxSynthesizer {
     private const val CACHE_DIR_NAME = "jambazi_sfx_wav_v1"
     internal const val MIN_CUE_COOLDOWN_MS = 35L
     internal const val CARD_DEAL_COOLDOWN_MS = 55L
+    internal const val CHALK_SCRATCH_COOLDOWN_MS = 120L
 
     private val prepExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "jambazi-sfx-cache").apply { isDaemon = true }
@@ -268,7 +283,11 @@ object GameSfxSynthesizer {
     }
 
     internal fun shouldAllowPlayNow(cue: GameSfxCue, nowMs: Long): Boolean {
-        val cooldown = if (cue == CARD_DEAL_SOFT) CARD_DEAL_COOLDOWN_MS else MIN_CUE_COOLDOWN_MS
+        val cooldown = when (cue) {
+            CARD_DEAL_SOFT -> CARD_DEAL_COOLDOWN_MS
+            GameSfxCue.CHALK_SCRATCH -> CHALK_SCRATCH_COOLDOWN_MS
+            else -> MIN_CUE_COOLDOWN_MS
+        }
         while (true) {
             val prevMs = lastPlayedMsByCue[cue]
             if (prevMs != null && nowMs >= prevMs && (nowMs - prevMs) < cooldown) {
@@ -430,6 +449,20 @@ object GameSfxSynthesizer {
         GameSfxCue.GEM_CHIP_CLINK -> gemChipClink(durationMs = 68, gain = 0.26)
         GameSfxCue.CARD_PURCHASE_CHIME -> cardPurchaseChime(durationMs = 290, gain = 0.30)
         GameSfxCue.NOBLE_VISIT_FANFARE -> nobleVisitFanfare(durationMs = 460, gain = 0.34)
+        GameSfxCue.SLAP_THUD -> slapThud(durationMs = 135, gain = 0.44)
+        GameSfxCue.HAND_BUZZER -> handBuzzer(durationMs = 240, gain = 0.30)
+        GameSfxCue.CARD_PASS_WHOOSH -> cardPassWhoosh(durationMs = 120, gain = 0.22)
+        GameSfxCue.BLUFF_EXPOSE_STING -> bluffExposeSting(durationMs = 340, gain = 0.34)
+        GameSfxCue.WRONG_BUZZ -> wrongBuzz(durationMs = 220, gain = 0.28)
+        GameSfxCue.CHALK_SCRATCH -> chalkScratch(durationMs = 85, gain = 0.14)
+        GameSfxCue.CHALK_ERASE -> chalkErase(durationMs = 190, gain = 0.16)
+        GameSfxCue.GUESS_CORRECT_DING -> arpeggio(freqs = listOf(783.99, 1046.50), stepMs = 75, gain = 0.30)
+        GameSfxCue.CLOSE_GUESS_PING -> tone(freqStart = 587.33, freqEnd = 740.0, durationMs = 115, gain = 0.22)
+        GameSfxCue.STREAK_UP -> arpeggio(freqs = listOf(587.33, 783.99, 1174.66), stepMs = 60, gain = 0.30)
+        GameSfxCue.TIMER_TICK_SOFT -> metronomeTick(durationMs = 32, freq = 640.0, gain = 0.14)
+        GameSfxCue.TIMER_TICK_URGENT -> urgentDoubleTick(durationMs = 110, gain = 0.22)
+        GameSfxCue.EMOTE_POP -> emotePop(durationMs = 82, gain = 0.22)
+        GameSfxCue.AWARD_STAMP -> awardStamp(durationMs = 260, gain = 0.34)
     }
 
     private fun tone(freqStart: Double, freqEnd: Double, durationMs: Int, gain: Double): ShortArray {
@@ -793,4 +826,231 @@ object GameSfxSynthesizer {
             stepMs = durationMs / 5,
             gain = gain
         )
+
+    /**
+     * Crisp palm-on-felt slap impact combining a sharp transient smack with a warm low table thump.
+     */
+    private fun slapThud(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        val rng = Random(3101)
+        var lp = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val noise = rng.nextDouble(-1.0, 1.0)
+            lp = lp * 0.42 + noise * 0.58
+            val smack = lp * exp(-28.0 * t) * 0.75
+            val body = sin(2.0 * PI * (155.0 - 78.0 * t) * i / SAMPLE_RATE) * exp(-14.0 * t) * 0.70
+            out[i] = clampPcm((smack + body) * gain)
+        }
+        return out
+    }
+
+    /**
+     * Punchy dual-tone game-show buzzer for rapid reflex and party-guess moments.
+     */
+    private fun handBuzzer(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val env = when {
+                t < 0.04 -> t / 0.04
+                t > 0.75 -> ((1.0 - t) / 0.25).coerceIn(0.0, 1.0)
+                else -> 1.0
+            }
+            val a = sin(2.0 * PI * 310.0 * i / SAMPLE_RATE)
+            val b = sin(2.0 * PI * 415.0 * i / SAMPLE_RATE)
+            val over = sin(2.0 * PI * 620.0 * i / SAMPLE_RATE) * 0.35
+            out[i] = clampPcm((a + b + over) * 0.48 * env * gain)
+        }
+        return out
+    }
+
+    /**
+     * Quick directional band-passed paper whoosh for passing a card to the next seat.
+     */
+    private fun cardPassWhoosh(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        val rng = Random(3103)
+        var lp = 0.0
+        var prev = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val raw = rng.nextDouble(-1.0, 1.0)
+            val hp = raw - (0.35 + 0.40 * t) * prev
+            prev = raw
+            lp = lp * (0.76 - 0.32 * t) + hp * (0.24 + 0.32 * t)
+            val env = sin(PI * t)
+            out[i] = clampPcm(lp * env * gain * 1.4)
+        }
+        return out
+    }
+
+    /**
+     * Dramatic descending brassy-dissonant reveal sting when a bluff is called or exposed.
+     */
+    private fun bluffExposeSting(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val env = (if (t < 0.03) t / 0.03 else 1.0) * exp(-3.4 * t)
+            val f1 = 440.0 - 95.0 * t
+            val f2 = 311.13 - 65.0 * t // Tritone tension interval
+            val wave = (
+                sin(2.0 * PI * f1 * i / SAMPLE_RATE) * 0.50 +
+                    sin(2.0 * PI * f2 * i / SAMPLE_RATE) * 0.45 +
+                    sin(2.0 * PI * f1 * 2.0 * i / SAMPLE_RATE) * 0.18
+                )
+            out[i] = clampPcm(wave * env * gain)
+        }
+        return out
+    }
+
+    /**
+     * Short muted double-buzz indicating an incorrect guess or invalid action.
+     */
+    private fun wrongBuzz(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        val half = count / 2
+        for (i in 0 until count) {
+            val isFirst = i < half
+            val lt = if (isFirst) {
+                i.toDouble() / half.coerceAtLeast(1)
+            } else {
+                (i - half).toDouble() / (count - half).coerceAtLeast(1)
+            }
+            val active = if (isFirst) lt < 0.72 else lt < 0.85
+            if (!active) continue
+            val freq = if (isFirst) 175.0 else 142.0
+            val env = (if (lt < 0.08) lt / 0.08 else 1.0) * exp(-3.2 * lt)
+            val wave = sin(2.0 * PI * freq * i / SAMPLE_RATE) * 0.65 +
+                sin(2.0 * PI * freq * 3.0 * i / SAMPLE_RATE) * 0.22
+            out[i] = clampPcm(wave * env * gain)
+        }
+        return out
+    }
+
+    /**
+     * Soft filtered chalk-on-slate dust grain burst (rate-limited to >= 120ms).
+     */
+    private fun chalkScratch(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        val rng = Random(3106)
+        var prev = 0.0
+        var lp = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val raw = rng.nextDouble(-1.0, 1.0)
+            val hp = raw - 0.72 * prev
+            prev = raw
+            lp = lp * 0.45 + hp * 0.55
+            val flutter = 0.70 + 0.30 * sin(2.0 * PI * 36.0 * t * (durationMs / 1000.0))
+            val env = sin(PI * t) * flutter
+            out[i] = clampPcm(lp * env * gain)
+        }
+        return out
+    }
+
+    /**
+     * Soft felt-eraser sweep across a slate chalkboard.
+     */
+    private fun chalkErase(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        val rng = Random(3107)
+        var lp = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val raw = rng.nextDouble(-1.0, 1.0)
+            lp = lp * 0.78 + raw * 0.22
+            val env = sin(PI * t) * (1.0 - 0.25 * t)
+            out[i] = clampPcm(lp * env * gain * 1.25)
+        }
+        return out
+    }
+
+    /**
+     * Subtle wooden metronome tick for calm countdown intervals.
+     */
+    private fun metronomeTick(durationMs: Int, freq: Double, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val env = exp(-28.0 * t)
+            val wave = sin(2.0 * PI * freq * i / SAMPLE_RATE) * 0.75 +
+                sin(2.0 * PI * (freq * 1.85) * i / SAMPLE_RATE) * 0.25
+            out[i] = clampPcm(wave * env * gain)
+        }
+        return out
+    }
+
+    /**
+     * Crisp higher-pitched urgent double-pulse tick for the final countdown seconds.
+     */
+    private fun urgentDoubleTick(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        val secondStart = (count * 0.52).toInt()
+        for (i in 0 until count) {
+            val (localIdx, freq) = if (i < secondStart) {
+                i to 980.0
+            } else {
+                (i - secondStart) to 1240.0
+            }
+            val span = if (i < secondStart) secondStart else (count - secondStart)
+            val t = localIdx.toDouble() / span.coerceAtLeast(1)
+            val env = exp(-18.0 * t)
+            out[i] = clampPcm(sin(2.0 * PI * freq * localIdx / SAMPLE_RATE) * env * gain)
+        }
+        return out
+    }
+
+    /**
+     * Bubbly upward pitch-bend pop for floating tabletop emotes and reactions.
+     */
+    private fun emotePop(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val freq = 340.0 + 620.0 * (t * t)
+            phase += 2.0 * PI * freq / SAMPLE_RATE
+            val env = sin(PI * t) * exp(-2.8 * t)
+            out[i] = clampPcm(sin(phase) * env * gain * 1.2)
+        }
+        return out
+    }
+
+    /**
+     * Celebratory ink-stamp thud paired with a bright golden ring for podium awards.
+     */
+    private fun awardStamp(durationMs: Int, gain: Double): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / count.coerceAtLeast(1)
+            val thud = sin(2.0 * PI * (180.0 - 95.0 * t) * i / SAMPLE_RATE) * exp(-16.0 * t) * 0.60
+            val ringT = (t - 0.14).coerceAtLeast(0.0)
+            val ring = if (t >= 0.14) {
+                (sin(2.0 * PI * 1046.50 * i / SAMPLE_RATE) * 0.45 +
+                    sin(2.0 * PI * 1567.98 * i / SAMPLE_RATE) * 0.30) * exp(-5.5 * ringT)
+            } else {
+                0.0
+            }
+            out[i] = clampPcm((thud + ring) * gain)
+        }
+        return out
+    }
+
+    private fun clampPcm(normalized: Double): Short =
+        (normalized * Short.MAX_VALUE).toInt()
+            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            .toShort()
 }

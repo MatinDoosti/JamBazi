@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -93,7 +94,13 @@ enum class GameSurfaceTheme {
     /** Deep moonlit noir night table with subtle crimson-gold rim (Social Deduction). */
     NOIR_NIGHT,
     /** Festive plum-and-gold spotlight party stage (Party & Music Games). */
-    PARTY_STAGE
+    PARTY_STAGE,
+    /** Classic green slate chalkboard with subtle chalk dust and beechwood tray (TakhtehGachi). */
+    CHALKBOARD_GREEN,
+    /** Modern charcoal slate chalkboard with subtle dust grain and brushed-aluminum tray (TakhtehGachi). */
+    CHALKBOARD_BLACK,
+    /** Warm emerald slap-felt mat with concentric shockwave guide ring (DastehJoor). */
+    SLAP_FELT_EMERALD
 }
 
 private fun TableThemeOverride.resolveSurfaceTheme(default: GameSurfaceTheme): GameSurfaceTheme {
@@ -176,44 +183,111 @@ fun GameTableBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .drawBehind {
+            .drawWithCache {
                 val w = size.width
                 val h = size.height
-                if (w <= 0f || h <= 0f) return@drawBehind
+                val chalkDustDots = if (
+                    effectiveTheme == GameSurfaceTheme.CHALKBOARD_GREEN ||
+                    effectiveTheme == GameSurfaceTheme.CHALKBOARD_BLACK
+                ) {
+                    buildChalkDustDots(w = w, h = h, count = 96)
+                } else {
+                    emptyList()
+                }
+                val starlightDots = if (effectiveTheme == GameSurfaceTheme.NOIR_NIGHT) {
+                    buildStarlightDots(w = w, h = h, count = 42)
+                } else {
+                    emptyList()
+                }
+                val chalkboardTrayBrush = if (effectiveTheme == GameSurfaceTheme.CHALKBOARD_GREEN) {
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFFC89B6E), Color(0xFF9E7044), Color(0xFF6B4726))
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF9CA3AF), Color(0xFF6B7280), Color(0xFF4B5563))
+                    )
+                }
+                val chalkboardSlateBrush = if (effectiveTheme == GameSurfaceTheme.CHALKBOARD_GREEN) {
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF285038), Color(0xFF1F3D2B), Color(0xFF15291D)),
+                        center = Offset(w * 0.5f, h * 0.42f),
+                        radius = maxOf(w, h, 1f) * 0.78f
+                    )
+                } else {
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF262A30), Color(0xFF1B1E22), Color(0xFF111317)),
+                        center = Offset(w * 0.5f, h * 0.42f),
+                        radius = maxOf(w, h, 1f) * 0.78f
+                    )
+                }
+                val slapFeltBrush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF19805C), Color(0xFF0E553D), Color(0xFF072D20)),
+                    center = Offset(w * 0.5f, h * 0.46f),
+                    radius = maxOf(w, h, 1f) * 0.74f
+                )
 
-                if (isOverridden && overridePref == TableThemeOverride.NOCTURNAL_DARK) {
-                    drawCasinoFeltSurface(
-                        w = w,
-                        h = h,
-                        feltCenter = Color(0xFF1F2B47),
-                        feltMid = Color(0xFF121A30),
-                        feltEdge = Color(0xFF080D1A),
-                        showInnerTrim = showInnerTrim
-                    )
-                } else when (effectiveTheme) {
-                    GameSurfaceTheme.ROYAL_PARLOR -> drawRoyalParlorSurface(w, h)
-                    GameSurfaceTheme.CASINO_FELT_GREEN -> drawCasinoFeltSurface(
-                        w = w,
-                        h = h,
-                        feltCenter = Color(0xFF1D6B4F),
-                        feltMid = Color(0xFF104734),
-                        feltEdge = Color(0xFF07261C),
-                        showInnerTrim = showInnerTrim
-                    )
-                    GameSurfaceTheme.CASINO_FELT_BURGUNDY -> drawCasinoFeltSurface(
-                        w = w,
-                        h = h,
-                        feltCenter = Color(0xFF7A1D35),
-                        feltMid = Color(0xFF4D1122),
-                        feltEdge = Color(0xFF280712),
-                        showInnerTrim = showInnerTrim
-                    )
-                    GameSurfaceTheme.PERSIAN_CARPET_CRIMSON -> drawPersianCarpetFallback(w, h, showInnerTrim)
-                    GameSurfaceTheme.PERSIAN_TERMEH_NAVY -> drawPersianTermehFallback(w, h, showInnerTrim)
-                    GameSurfaceTheme.WOOD_BOARD -> drawWoodBoardSurface(w, h, showInnerTrim)
-                    GameSurfaceTheme.PAPER_NOTEBOOK -> drawPaperNotebookSurface(w, h)
-                    GameSurfaceTheme.NOIR_NIGHT -> drawNoirNightSurface(w, h, showInnerTrim)
-                    GameSurfaceTheme.PARTY_STAGE -> drawPartyStageSurface(w, h, showInnerTrim)
+                onDrawBehind {
+                    if (w <= 0f || h <= 0f) return@onDrawBehind
+
+                    if (isOverridden && overridePref == TableThemeOverride.NOCTURNAL_DARK) {
+                        drawCasinoFeltSurface(
+                            w = w,
+                            h = h,
+                            feltCenter = Color(0xFF1F2B47),
+                            feltMid = Color(0xFF121A30),
+                            feltEdge = Color(0xFF080D1A),
+                            showInnerTrim = showInnerTrim
+                        )
+                    } else when (effectiveTheme) {
+                        GameSurfaceTheme.ROYAL_PARLOR -> drawRoyalParlorSurface(w, h)
+                        GameSurfaceTheme.CASINO_FELT_GREEN -> drawCasinoFeltSurface(
+                            w = w,
+                            h = h,
+                            feltCenter = Color(0xFF1D6B4F),
+                            feltMid = Color(0xFF104734),
+                            feltEdge = Color(0xFF07261C),
+                            showInnerTrim = showInnerTrim
+                        )
+                        GameSurfaceTheme.CASINO_FELT_BURGUNDY -> drawCasinoFeltSurface(
+                            w = w,
+                            h = h,
+                            feltCenter = Color(0xFF7A1D35),
+                            feltMid = Color(0xFF4D1122),
+                            feltEdge = Color(0xFF280712),
+                            showInnerTrim = showInnerTrim
+                        )
+                        GameSurfaceTheme.PERSIAN_CARPET_CRIMSON -> drawPersianCarpetFallback(w, h, showInnerTrim)
+                        GameSurfaceTheme.PERSIAN_TERMEH_NAVY -> drawPersianTermehFallback(w, h, showInnerTrim)
+                        GameSurfaceTheme.WOOD_BOARD -> drawWoodBoardSurface(w, h, showInnerTrim)
+                        GameSurfaceTheme.PAPER_NOTEBOOK -> drawPaperNotebookSurface(w, h)
+                        GameSurfaceTheme.NOIR_NIGHT -> drawNoirNightSurface(w, h, showInnerTrim, starlightDots)
+                        GameSurfaceTheme.PARTY_STAGE -> drawPartyStageSurface(w, h, showInnerTrim)
+                        GameSurfaceTheme.CHALKBOARD_GREEN -> drawChalkboardSurface(
+                            w = w,
+                            h = h,
+                            slateBrush = chalkboardSlateBrush,
+                            frameBrush = chalkboardTrayBrush,
+                            dustDots = chalkDustDots,
+                            frameEdgeColor = Color(0xFF51341B),
+                            showInnerTrim = showInnerTrim
+                        )
+                        GameSurfaceTheme.CHALKBOARD_BLACK -> drawChalkboardSurface(
+                            w = w,
+                            h = h,
+                            slateBrush = chalkboardSlateBrush,
+                            frameBrush = chalkboardTrayBrush,
+                            dustDots = chalkDustDots,
+                            frameEdgeColor = Color(0xFF374151),
+                            showInnerTrim = showInnerTrim
+                        )
+                        GameSurfaceTheme.SLAP_FELT_EMERALD -> drawSlapFeltEmeraldSurface(
+                            w = w,
+                            h = h,
+                            feltBrush = slapFeltBrush,
+                            showInnerTrim = showInnerTrim
+                        )
+                    }
                 }
             }
     ) {
@@ -757,7 +831,53 @@ private fun DrawScope.drawPaperNotebookSurface(w: Float, h: Float) {
     )
 }
 
-private fun DrawScope.drawNoirNightSurface(w: Float, h: Float, showInnerTrim: Boolean) {
+private data class SurfaceGrainDot(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val alpha: Float
+)
+
+private fun buildChalkDustDots(w: Float, h: Float, count: Int): List<SurfaceGrainDot> {
+    if (w <= 0f || h <= 0f) return emptyList()
+    var seed = 0x51A7E29L
+    fun nextFloat(): Float {
+        seed = (seed * 6364136223846793005L + 1442695040888963407L)
+        return ((seed ushr 40).toInt() and 0xFFFFFF) / 16777215f
+    }
+    return List(count) {
+        SurfaceGrainDot(
+            x = nextFloat() * w,
+            y = nextFloat() * h,
+            radius = 0.8f + nextFloat() * 2.2f,
+            alpha = 0.025f + nextFloat() * 0.055f
+        )
+    }
+}
+
+private fun buildStarlightDots(w: Float, h: Float, count: Int): List<SurfaceGrainDot> {
+    if (w <= 0f || h <= 0f) return emptyList()
+    var seed = 0x1D160F3L
+    fun nextFloat(): Float {
+        seed = (seed * 6364136223846793005L + 1442695040888963407L)
+        return ((seed ushr 40).toInt() and 0xFFFFFF) / 16777215f
+    }
+    return List(count) {
+        SurfaceGrainDot(
+            x = nextFloat() * w,
+            y = nextFloat() * (h * 0.65f),
+            radius = 0.9f + nextFloat() * 1.4f,
+            alpha = 0.14f + nextFloat() * 0.28f
+        )
+    }
+}
+
+private fun DrawScope.drawNoirNightSurface(
+    w: Float,
+    h: Float,
+    showInnerTrim: Boolean,
+    starlightDots: List<SurfaceGrainDot> = emptyList()
+) {
     drawRect(
         brush = Brush.verticalGradient(
             colors = listOf(Color(0xFF0A0E1B), Color(0xFF141A30), Color(0xFF070910))
@@ -772,6 +892,13 @@ private fun DrawScope.drawNoirNightSurface(w: Float, h: Float, showInnerTrim: Bo
         radius = maxOf(w, h) * 0.68f,
         center = Offset(w * 0.5f, h * 0.20f)
     )
+    for (star in starlightDots) {
+        drawCircle(
+            color = Color(0xFFE5ECFF).copy(alpha = star.alpha),
+            radius = star.radius.dp.toPx() * 0.5f,
+            center = Offset(star.x, star.y)
+        )
+    }
     if (showInnerTrim) {
         val inset = 10.dp.toPx()
         drawRoundRect(
@@ -780,6 +907,156 @@ private fun DrawScope.drawNoirNightSurface(w: Float, h: Float, showInnerTrim: Bo
             size = Size((w - inset * 2f).coerceAtLeast(0f), (h - inset * 2f).coerceAtLeast(0f)),
             cornerRadius = CornerRadius(22.dp.toPx(), 22.dp.toPx()),
             style = Stroke(width = 1.dp.toPx())
+        )
+    }
+}
+
+private fun DrawScope.drawChalkboardSurface(
+    w: Float,
+    h: Float,
+    slateBrush: Brush,
+    frameBrush: Brush,
+    dustDots: List<SurfaceGrainDot>,
+    frameEdgeColor: Color,
+    showInnerTrim: Boolean
+) {
+    val framePx = 9.dp.toPx()
+    val trayH = 14.dp.toPx()
+    val corner = 18.dp.toPx()
+
+    // Outer beechwood / brushed-aluminum frame
+    drawRect(brush = frameBrush)
+
+    // Inset slate rectangle
+    val slateW = (w - framePx * 2f).coerceAtLeast(0f)
+    val slateH = (h - framePx - trayH).coerceAtLeast(0f)
+    drawRoundRect(
+        brush = slateBrush,
+        topLeft = Offset(framePx, framePx),
+        size = Size(slateW, slateH),
+        cornerRadius = CornerRadius(corner, corner)
+    )
+
+    // Subtle chalk-dust smudge streaks & cached dust grain dots
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x0DFFFFFF), Color.Transparent),
+            center = Offset(w * 0.34f, h * 0.36f),
+            radius = minOf(w, h) * 0.38f
+        ),
+        radius = minOf(w, h) * 0.38f,
+        center = Offset(w * 0.34f, h * 0.36f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x0AFFFFFF), Color.Transparent),
+            center = Offset(w * 0.70f, h * 0.62f),
+            radius = minOf(w, h) * 0.30f
+        ),
+        radius = minOf(w, h) * 0.30f,
+        center = Offset(w * 0.70f, h * 0.62f)
+    )
+    for (dot in dustDots) {
+        if (dot.x in framePx..(w - framePx) && dot.y in framePx..(h - trayH)) {
+            drawCircle(
+                color = Color(0xFFF5F7F2).copy(alpha = dot.alpha),
+                radius = dot.radius,
+                center = Offset(dot.x, dot.y)
+            )
+        }
+    }
+
+    // Recessed slate lip shadow & subtle inner chalk border
+    drawRoundRect(
+        color = frameEdgeColor.copy(alpha = 0.75f),
+        topLeft = Offset(framePx, framePx),
+        size = Size(slateW, slateH),
+        cornerRadius = CornerRadius(corner, corner),
+        style = Stroke(width = 2.dp.toPx())
+    )
+    if (showInnerTrim) {
+        val trimInset = framePx + 8.dp.toPx()
+        drawRoundRect(
+            color = Color(0x20F5F7F2),
+            topLeft = Offset(trimInset, trimInset),
+            size = Size(
+                (w - trimInset * 2f).coerceAtLeast(0f),
+                (h - trimInset - trayH - 8.dp.toPx()).coerceAtLeast(0f)
+            ),
+            cornerRadius = CornerRadius((corner - 4.dp.toPx()).coerceAtLeast(4f), (corner - 4.dp.toPx()).coerceAtLeast(4f)),
+            style = Stroke(
+                width = 0.9.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+            )
+        )
+    }
+
+    // Chalk tray highlight ledge at bottom
+    drawLine(
+        color = Color(0x55FFFFFF),
+        start = Offset(framePx + 8.dp.toPx(), h - trayH + 2.dp.toPx()),
+        end = Offset(w - framePx - 8.dp.toPx(), h - trayH + 2.dp.toPx()),
+        strokeWidth = 1.dp.toPx()
+    )
+}
+
+private fun DrawScope.drawSlapFeltEmeraldSurface(
+    w: Float,
+    h: Float,
+    feltBrush: Brush,
+    showInnerTrim: Boolean
+) {
+    val railThickness = 10.dp.toPx()
+    val corner = 24.dp.toPx()
+    val feltW = (w - railThickness * 2f).coerceAtLeast(0f)
+    val feltH = (h - railThickness * 2f).coerceAtLeast(0f)
+
+    // Warm walnut outer rim
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(Color(0xFF5A341C), Color(0xFF7B4A2A), Color(0xFF3F2211))
+        )
+    )
+    // Recessed lip shadow
+    drawRoundRect(
+        color = Color(0xAA000000),
+        topLeft = Offset(railThickness - 2.dp.toPx(), railThickness - 2.dp.toPx()),
+        size = Size(feltW + 4.dp.toPx(), feltH + 4.dp.toPx()),
+        cornerRadius = CornerRadius(corner + 2.dp.toPx(), corner + 2.dp.toPx()),
+        style = Stroke(width = 3.dp.toPx())
+    )
+    // Warm emerald felt mat
+    drawRoundRect(
+        brush = feltBrush,
+        topLeft = Offset(railThickness, railThickness),
+        size = Size(feltW, feltH),
+        cornerRadius = CornerRadius(corner, corner)
+    )
+    // Concentric shockwave guide rings centered for rapid hand-slap readability
+    val center = Offset(w * 0.5f, h * 0.46f)
+    val baseR = minOf(w, h) * 0.16f
+    for (ring in 1..3) {
+        drawCircle(
+            color = Color(0xFFF3D382).copy(alpha = 0.22f - ring * 0.05f),
+            radius = baseR * ring,
+            center = center,
+            style = Stroke(
+                width = if (ring == 1) 1.8.dp.toPx() else 1.dp.toPx(),
+                pathEffect = if (ring == 3) PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f) else null
+            )
+        )
+    }
+    if (showInnerTrim) {
+        val stitchInset = railThickness + 10.dp.toPx()
+        drawRoundRect(
+            color = Color(0x55E6BC63),
+            topLeft = Offset(stitchInset, stitchInset),
+            size = Size((w - stitchInset * 2f).coerceAtLeast(0f), (h - stitchInset * 2f).coerceAtLeast(0f)),
+            cornerRadius = CornerRadius(corner - 4.dp.toPx(), corner - 4.dp.toPx()),
+            style = Stroke(
+                width = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            )
         )
     }
 }

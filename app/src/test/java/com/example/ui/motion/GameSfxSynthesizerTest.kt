@@ -57,5 +57,41 @@ class GameSfxSynthesizerTest {
         assertFalse(GameSfxSynthesizer.shouldAllowPlayNow(GameSfxCue.CARD_DEAL_SOFT, 2_040L))
         assertFalse(GameSfxSynthesizer.shouldAllowPlayNow(GameSfxCue.CARD_DEAL_SOFT, 2_054L))
         assertTrue(GameSfxSynthesizer.shouldAllowPlayNow(GameSfxCue.CARD_DEAL_SOFT, 2_055L))
+
+        // CHALK_SCRATCH is rate-limited to >= 120ms so continuous strokes stay pleasant.
+        assertTrue(GameSfxSynthesizer.shouldAllowPlayNow(GameSfxCue.CHALK_SCRATCH, 3_000L))
+        assertFalse(GameSfxSynthesizer.shouldAllowPlayNow(GameSfxCue.CHALK_SCRATCH, 3_080L))
+        assertFalse(GameSfxSynthesizer.shouldAllowPlayNow(GameSfxCue.CHALK_SCRATCH, 3_119L))
+        assertTrue(GameSfxSynthesizer.shouldAllowPlayNow(GameSfxCue.CHALK_SCRATCH, 3_120L))
+    }
+
+    @Test
+    fun all41SfxCues_generateNonEmptyValidPcmAndWavPayloads() {
+        assertEquals(41, GameSfxCue.entries.size)
+        val expectedNewCues = listOf(
+            GameSfxCue.SLAP_THUD,
+            GameSfxCue.HAND_BUZZER,
+            GameSfxCue.CARD_PASS_WHOOSH,
+            GameSfxCue.BLUFF_EXPOSE_STING,
+            GameSfxCue.WRONG_BUZZ,
+            GameSfxCue.CHALK_SCRATCH,
+            GameSfxCue.CHALK_ERASE,
+            GameSfxCue.GUESS_CORRECT_DING,
+            GameSfxCue.CLOSE_GUESS_PING,
+            GameSfxCue.STREAK_UP,
+            GameSfxCue.TIMER_TICK_SOFT,
+            GameSfxCue.TIMER_TICK_URGENT,
+            GameSfxCue.EMOTE_POP,
+            GameSfxCue.AWARD_STAMP
+        )
+        assertTrue(GameSfxCue.entries.containsAll(expectedNewCues))
+
+        for (cue in GameSfxCue.entries) {
+            val pcm = GameSfxSynthesizer.generatePcm(cue)
+            assertTrue("Cue $cue generated empty PCM", pcm.isNotEmpty())
+            assertTrue("Cue $cue generated silent PCM", pcm.any { it.toInt() != 0 })
+            val wav = GameSfxSynthesizer.encodeWavBytes(pcm)
+            assertEquals("WAV length mismatch for $cue", 44 + pcm.size * 2, wav.size)
+        }
     }
 }

@@ -23,7 +23,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,7 +75,7 @@ fun ConfettiCannonOverlay(
         Color(0xFFEC4899)
     )
 ) {
-    if (!active) return
+    if (!active || !LocalTabletopAnimationsEnabled.current || GamePacingConfig.instantForTests) return
 
     val particles = remember(particleCount) {
         val rng = Random(4701)
@@ -96,7 +99,11 @@ fun ConfettiCannonOverlay(
         progress.animateTo(1f, tween(durationMillis = durationMs, easing = LinearEasing))
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("confetti_cannon_overlay")
+    ) {
         val t = progress.value
         val fade = if (t > 0.78f) ((1f - t) / 0.22f).coerceIn(0f, 1f) else 1f
         particles.forEach { p ->
@@ -199,7 +206,7 @@ fun PulsingUrgentTimerBar(
     )
 
     val shouldPulse = isUrgent && LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
-    val pulseScale = if (shouldPulse) {
+    val pulseScaleState: State<Float> = if (shouldPulse) {
         val pulseTransition = rememberInfiniteTransition(label = "timer_pulse")
         pulseTransition.animateFloat(
             initialValue = 1f,
@@ -209,9 +216,9 @@ fun PulsingUrgentTimerBar(
                 repeatMode = RepeatMode.Reverse
             ),
             label = "timer_pulse_scale"
-        ).value
+        )
     } else {
-        1f
+        remember { mutableFloatStateOf(1f) }
     }
 
     Box(
@@ -219,7 +226,7 @@ fun PulsingUrgentTimerBar(
             .fillMaxWidth()
             .height(barHeight)
             .graphicsLayer {
-                scaleY = if (isUrgent) pulseScale else 1f
+                scaleY = if (isUrgent) pulseScaleState.value else 1f
             }
             .clip(RoundedCornerShape(999.dp))
             .background(Color.Black.copy(alpha = 0.14f))

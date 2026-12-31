@@ -66,9 +66,11 @@ import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GameQuickGuideCatalog
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.TableThemeOverride
+import com.example.game.bluff.BluffConstants
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
+import com.example.game.kahroba.KahrobaConstants
 import com.example.game.uno.UnoConstants
 import com.example.core.util.PersianDigits
 import com.example.ui.carddeck.CardBackPatternCanvas
@@ -116,12 +118,7 @@ fun InGameQuickSettingsSheet(
     val headerBorder = if (isDark) SaffronGold.copy(alpha = 0.65f) else Color(0xFFB37D16).copy(alpha = 0.55f)
     val headerTitle = if (isDark) SaffronGoldLight else Color(0xFF6B4806)
     val closeTint = if (isDark) Color(0xFFFFF4D6) else Color(0xFF3A2B1D)
-    val showCardBackPicker = gameId.isBlank() ||
-        gameId == ChaharBargConstants.GAME_ID ||
-        gameId == HaftKhabisConstants.GAME_ID ||
-        gameId == HokmConstants.GAME_ID ||
-        gameId == UnoConstants.GAME_ID ||
-        gameId == "bluff"
+    val showCardBackPicker = shouldShowCardBackPicker(gameId)
     val playSoftTap: () -> Unit = {
         GameSfxSynthesizer.play(GameSfxCue.UI_SOFT_TAP, enabled = prefs.soundEffectsEnabled)
     }
@@ -338,7 +335,7 @@ fun InGameQuickSettingsSheet(
                     }
                 }
 
-                // ۴. انتخابگر یکپارچه طرح پشت کارت‌ها (هماهنگ در حکم، چهاربرگ، هفت خبیث، بلوف و اونو)
+                // ۴. انتخابگر یکپارچه طرح پشت کارت‌ها (هماهنگ در حکم، چهاربرگ، هفت خبیث، بلوف، کهربا، دسته‌جور و اونو)
                 if (showCardBackPicker) {
                     HorizontalDivider()
                     QuickSectionHeader(icon = Icons.Filled.Style, title = "طرح پشت کارت‌ها")
@@ -566,6 +563,16 @@ private fun GlobalCardBackTheme.toSyncedCardBackStyle(): CardBackStyle = when (t
     GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> CardBackStyle.NAVY_SHAMSEH
     GlobalCardBackTheme.CRIMSON_VELVET -> CardBackStyle.PERSIAN_TURQUOISE
 }
+
+internal fun shouldShowCardBackPicker(gameId: String): Boolean =
+    gameId.isBlank() ||
+        gameId == ChaharBargConstants.GAME_ID ||
+        gameId == HaftKhabisConstants.GAME_ID ||
+        gameId == HokmConstants.GAME_ID ||
+        gameId == UnoConstants.GAME_ID ||
+        gameId == BluffConstants.GAME_ID ||
+        gameId == KahrobaConstants.GAME_ID ||
+        gameId == "dasteh_joor"
 
 private fun tableThemeSwatchColor(theme: TableThemeOverride): Color = when (theme) {
     TableThemeOverride.AUTO -> Color(0xFF8C1C2B)
