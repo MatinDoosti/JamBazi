@@ -214,6 +214,12 @@ data class KahrobaLanActions(
     val onSelectNoble: (nobleId: Int) -> Unit = {}
 )
 
+data class DastehJoorLanActions(
+    val onPassCard: (com.example.game.carddeck.DeckSlotRef) -> Unit = {},
+    val onClaimHand: (isBluff: Boolean) -> Unit = {},
+    val onSlapHand: (raceEpoch: Int, localReactionMs: Long, clientClaimedAtMs: Long) -> Unit = { _, _, _ -> }
+)
+
 data class TriviaLanActions(
     val onSubmitAnswer: (questionIndex: Int, optionIndex: Int, elapsedMs: Long) -> Unit = { _, _, _ -> },
     val onUseLifeline: (com.example.game.trivia.TriviaLifeline) -> Unit = {},
@@ -262,6 +268,7 @@ fun LiveSessionScreen(
     onOpenEsmFamilSettings: () -> Unit,
     onCloseEsmFamilSettings: () -> Unit,
     onSaveEsmFamilConfig: (EsmFamilConfig) -> Unit,
+    onSaveDastehJoorConfig: (com.example.game.dastehjoor.DastehJoorConfig) -> Unit = {},
     onStartMatch: () -> Unit,
     onKickPlayer: (PlayerId) -> Unit,
     onTransferHost: (PlayerId) -> Unit,
@@ -383,6 +390,7 @@ fun LiveSessionScreen(
     golYaPoochActions: GolYaPoochLanActions = GolYaPoochLanActions(),
     dabernaActions: DabernaLanActions = DabernaLanActions(),
     kahrobaActions: KahrobaLanActions = KahrobaLanActions(),
+    dastehJoorActions: DastehJoorLanActions = DastehJoorLanActions(),
     triviaActions: TriviaLanActions = TriviaLanActions(),
     onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
     onDeleteGamePreset: ((Long) -> Unit)? = null,
@@ -465,6 +473,7 @@ fun LiveSessionScreen(
     val golYaPoochState = snapshot.activeGolYaPoochState
     val dabernaState = snapshot.activeDabernaState
     val kahrobaState = snapshot.activeKahrobaState
+    val dastehJoorState = snapshot.activeDastehJoorState
 
     val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
@@ -535,7 +544,8 @@ fun LiveSessionScreen(
         triviaState?.phase == com.example.game.trivia.TriviaPhase.MATCH_FINISHED ||
         golYaPoochState?.phase == com.example.game.golyapooch.GolYaPoochPhase.MATCH_FINISHED ||
         dabernaState?.phase == com.example.game.daberna.DabernaPhase.MATCH_FINISHED ||
-        kahrobaState?.phase == com.example.game.kahroba.KahrobaPhase.MATCH_FINISHED
+        kahrobaState?.phase == com.example.game.kahroba.KahrobaPhase.MATCH_FINISHED ||
+        dastehJoorState?.phase == com.example.game.dastehjoor.DastehJoorPhase.MATCH_FINISHED
         )
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -781,6 +791,20 @@ fun LiveSessionScreen(
             onDismiss = onCloseEsmFamilSettings,
             modifier = modifier,
             presetsSection = presetsSlot
+        )
+    } else if (uiState.showDastehJoorSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.dastehjoor.DastehJoorConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.dastehjoor.DastehJoorConfig() }
+        }
+        com.example.ui.dastehjoor.DastehJoorSettingsSheet(
+            initialConfig = currentConfig,
+            playerCount = room.activeParticipants.size.coerceIn(
+                com.example.game.dastehjoor.DastehJoorConstants.MIN_PLAYERS,
+                com.example.game.dastehjoor.DastehJoorConstants.MAX_PLAYERS
+            ),
+            onApply = onSaveDastehJoorConfig,
+            onDismiss = onCloseEsmFamilSettings
         )
     } else if (room.phase == RoomPhase.IN_MATCH && menschState != null) {
         when (menschState.phase) {
@@ -1043,6 +1067,24 @@ fun LiveSessionScreen(
             onOpenQuickSettings = { isQuickSettingsOpen = true },
             onRematch = effectiveRematchAction,
             onExit = onLeaveRoomGracefully,
+            modifier = modifier
+        )
+    } else if (room.phase == RoomPhase.IN_MATCH && dastehJoorState != null) {
+        val displayNames = remember(room.participants, dastehJoorState.participants) {
+            buildMap {
+                room.participants.forEach { (pid, part) -> put(pid, part.displayName) }
+                dastehJoorState.participants.forEach { if (it.displayName.isNotBlank()) put(it.playerId, it.displayName) }
+            }
+        }
+        com.example.ui.dastehjoor.DastehJoorGameplayScreen(
+            state = dastehJoorState,
+            localPlayerId = snapshot.localPlayerId,
+            localHand = snapshot.localDastehJoorHand,
+            playerDisplayNames = displayNames,
+            turnRemainingMs = snapshot.syncedTimerRemainingMsByKey[com.example.session.SyncedTimerKeys.DASTEH_JOOR_TURN],
+            onPassCard = dastehJoorActions.onPassCard,
+            onClaimHand = dastehJoorActions.onClaimHand,
+            onSlapHand = dastehJoorActions.onSlapHand,
             modifier = modifier
         )
     } else if (room.phase == RoomPhase.IN_MATCH && bluffState != null) {

@@ -40,6 +40,7 @@ import com.example.game.bluff.BluffConstants
 import com.example.game.trivia.TriviaConstants
 import com.example.game.golyapooch.GolYaPoochConstants
 import com.example.game.daberna.DabernaConstants
+import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.football.FootballConstants
 import com.example.game.chess.ChessConstants
@@ -80,6 +81,7 @@ import com.example.ui.bluff.SoloBluffSetupDialog
 import com.example.ui.trivia.SoloTriviaSetupDialog
 import com.example.ui.golyapooch.SoloGolYaPoochSetupDialog
 import com.example.ui.daberna.SoloDabernaSetupDialog
+import com.example.ui.dastehjoor.SoloDastehJoorSetupDialog
 import com.example.ui.kahroba.SoloKahrobaSetupDialog
 import com.example.ui.football.SoloFootballSetupDialog
 import com.example.ui.chess.SoloChessSetupDialog
@@ -100,6 +102,7 @@ import com.example.ui.session.BluffLanActions
 import com.example.ui.session.TriviaLanActions
 import com.example.ui.session.GolYaPoochLanActions
 import com.example.ui.session.DabernaLanActions
+import com.example.ui.session.DastehJoorLanActions
 import com.example.ui.session.KahrobaLanActions
 import com.example.ui.session.FootballLanActions
 import com.example.ui.session.ChessLanActions
@@ -743,6 +746,15 @@ fun AppRoot(
                                 humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
                             )
                         },
+                        onStartSoloDastehJoor = { botCount, config, difficulty ->
+                            resolvedHomeViewModel.onBotDifficultySelected(difficulty)
+                            resolvedPassAndPlayViewModel.startSoloDastehJoorMatch(
+                                botCount = botCount,
+                                rulesConfig = config,
+                                botDifficulty = difficulty,
+                                humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
+                            )
+                        },
                         onStartPassAndPlay = if (PASS_AND_PLAY_GAME_OPTIONS.any { it.gameId == game.id }) {
                             { selectedPassAndPlayGameId = game.id }
                         } else {
@@ -1131,6 +1143,21 @@ fun AppRoot(
                     onDismiss = { selectedSoloGameId = null }
                 )
             }
+            DastehJoorConstants.GAME_ID -> {
+                SoloDastehJoorSetupDialog(
+                    onStart = { botCount, config, difficulty ->
+                        selectedSoloGameId = null
+                        resolvedHomeViewModel.onBotDifficultySelected(difficulty)
+                        resolvedPassAndPlayViewModel.startSoloDastehJoorMatch(
+                            botCount = botCount,
+                            rulesConfig = config,
+                            botDifficulty = difficulty,
+                            humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
         }
         if (showPassAndPlayPicker) {
             PassAndPlayGamePickerDialog(
@@ -1253,6 +1280,14 @@ fun AppRoot(
                         rulesConfig = config
                     )
                 },
+                onStartDastehJoorMatch = { playerNames, config ->
+                    selectedPassAndPlayGameId = null
+                    showPassAndPlaySetupQuickSettings = false
+                    resolvedPassAndPlayViewModel.startDastehJoorMatch(
+                        playerNames = playerNames,
+                        rulesConfig = config
+                    )
+                },
                 onOpenQuickSettings = { showPassAndPlaySetupQuickSettings = true },
                 savedRosters = homeState.savedPartyRosters,
                 onSaveRoster = resolvedHomeViewModel::onSavePartyRoster
@@ -1343,6 +1378,7 @@ private fun LiveSessionScreenRoute(
         onOpenEsmFamilSettings = resolvedSessionViewModel::openActiveGameSettings,
         onCloseEsmFamilSettings = resolvedSessionViewModel::closeActiveGameSettings,
         onSaveEsmFamilConfig = resolvedSessionViewModel::saveEsmFamilConfig,
+        onSaveDastehJoorConfig = resolvedSessionViewModel::saveDastehJoorConfig,
         onStartMatch = resolvedSessionViewModel::startMatch,
         onKickPlayer = resolvedSessionViewModel::kickPlayer,
         onTransferHost = resolvedSessionViewModel::transferHumanHost,
@@ -1473,6 +1509,7 @@ private fun LiveSessionScreenRoute(
         golYaPoochActions = remember(resolvedSessionViewModel) { buildGolYaPoochLanActions(resolvedSessionViewModel) },
         dabernaActions = remember(resolvedSessionViewModel) { buildDabernaLanActions(resolvedSessionViewModel) },
         kahrobaActions = remember(resolvedSessionViewModel) { buildKahrobaLanActions(resolvedSessionViewModel) },
+        dastehJoorActions = remember(resolvedSessionViewModel) { buildDastehJoorLanActions(resolvedSessionViewModel) },
         onSaveGamePreset = resolvedSessionViewModel::saveGameConfigPreset,
         onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset,
         isChatSheetOpen = sessionState.isChatSheetOpen,
@@ -1592,4 +1629,11 @@ private fun buildKahrobaLanActions(vm: SessionViewModel): KahrobaLanActions =
         onPurchaseReservedCard = vm::purchaseKahrobaReservedCard,
         onDiscardTokens = vm::discardKahrobaTokens,
         onSelectNoble = vm::selectKahrobaNoble
+    )
+
+private fun buildDastehJoorLanActions(vm: SessionViewModel): DastehJoorLanActions =
+    DastehJoorLanActions(
+        onPassCard = vm::passDastehJoorCard,
+        onClaimHand = vm::claimDastehJoorHand,
+        onSlapHand = vm::slapDastehJoorHand
     )

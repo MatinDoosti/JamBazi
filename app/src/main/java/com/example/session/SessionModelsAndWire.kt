@@ -6,6 +6,8 @@ import com.example.game.bluff.BluffMatchState
 import com.example.game.trivia.TriviaMatchState
 import com.example.game.golyapooch.GolYaPoochMatchState
 import com.example.game.daberna.DabernaMatchState
+import com.example.game.dastehjoor.DastehJoorCardInstance
+import com.example.game.dastehjoor.DastehJoorState
 import com.example.game.kahroba.KahrobaMatchState
 import com.example.game.football.FootballMatchState
 import com.example.game.chaharbarg.ChaharBargLocalCardEntry
@@ -144,6 +146,8 @@ object SyncedTimerKeys {
     const val MAFIA_PHASE = "mafia_phase"
     const val PANTOMIME_TURN = "pantomime_turn"
     const val SHER_YADET_NARE_TURN = "sher_yadet_nare_turn"
+    const val DASTEH_JOOR_TURN = "dasteh_joor_turn"
+    const val DASTEH_JOOR_RACE = "dasteh_joor_race"
 }
 
 /**
@@ -250,6 +254,8 @@ data class LiveSessionUiSnapshot(
     val activeGolYaPoochState: GolYaPoochMatchState? = null,
     val activeDabernaState: DabernaMatchState? = null,
     val activeKahrobaState: KahrobaMatchState? = null,
+    val activeDastehJoorState: DastehJoorState? = null,
+    val localDastehJoorHand: List<DastehJoorCardInstance> = emptyList(),
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,

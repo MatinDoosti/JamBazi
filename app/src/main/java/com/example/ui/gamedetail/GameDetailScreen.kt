@@ -89,6 +89,8 @@ import com.example.game.golyapooch.GolYaPoochConstants
 import com.example.game.golyapooch.GolYaPoochRulesConfig
 import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaRulesConfig
+import com.example.game.dastehjoor.DastehJoorConfig
+import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaRulesConfig
 import com.example.game.football.FootballConstants
@@ -112,6 +114,7 @@ import com.example.ui.bluff.SoloBluffSetupDialog
 import com.example.ui.trivia.SoloTriviaSetupDialog
 import com.example.ui.golyapooch.SoloGolYaPoochSetupDialog
 import com.example.ui.daberna.SoloDabernaSetupDialog
+import com.example.ui.dastehjoor.SoloDastehJoorSetupDialog
 import com.example.ui.kahroba.SoloKahrobaSetupDialog
 import com.example.ui.football.SoloFootballSetupDialog
 import com.example.ui.chess.SoloChessSetupDialog
@@ -152,6 +155,7 @@ fun GameDetailScreen(
     onStartSoloGolYaPooch: ((config: GolYaPoochRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartSoloDaberna: ((botCount: Int, config: DabernaRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartSoloKahroba: ((botCount: Int, config: KahrobaRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
+    onStartSoloDastehJoor: ((botCount: Int, config: DastehJoorConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartPassAndPlay: (() -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
@@ -347,6 +351,7 @@ fun GameDetailScreen(
                     GolYaPoochConstants.GAME_ID -> onStartSoloGolYaPooch != null
                     DabernaConstants.GAME_ID -> onStartSoloDaberna != null
                     KahrobaConstants.GAME_ID -> onStartSoloKahroba != null
+                    DastehJoorConstants.GAME_ID -> onStartSoloDastehJoor != null
                     else -> false
                 }
                 if (supportsSolo) {
@@ -368,6 +373,7 @@ fun GameDetailScreen(
                     GolYaPoochConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (گل یا پوچ)"
                     DabernaConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (دبرنا)"
                     KahrobaConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (کهربا)"
+                    DastehJoorConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (دسته‌جور)"
                         else -> "بازی تک‌نفره با هوش مصنوعی"
                     }
                     item(key = "start_solo_bot_cta") {
@@ -639,6 +645,15 @@ fun GameDetailScreen(
                     onStart = { botCount, config, difficulty ->
                         showSoloDialog = false
                         onStartSoloKahroba(botCount, config, difficulty)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+            DastehJoorConstants.GAME_ID -> if (onStartSoloDastehJoor != null) {
+                SoloDastehJoorSetupDialog(
+                    onStart = { botCount, config, difficulty ->
+                        showSoloDialog = false
+                        onStartSoloDastehJoor(botCount, config, difficulty)
                     },
                     onDismiss = { showSoloDialog = false }
                 )

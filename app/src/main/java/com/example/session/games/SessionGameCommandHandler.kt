@@ -20,6 +20,14 @@ import com.example.game.daberna.DabernaCommand
 import com.example.game.daberna.DabernaMatchState
 import com.example.game.daberna.DabernaPhase
 import com.example.game.daberna.DabernaWireCodec
+import com.example.game.dastehjoor.DastehJoorCommand
+import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.dastehjoor.DastehJoorDealer
+import com.example.game.dastehjoor.DastehJoorMode
+import com.example.game.dastehjoor.DastehJoorPhase
+import com.example.game.dastehjoor.DastehJoorState
+import com.example.game.dastehjoor.DastehJoorStateMachine
+import com.example.game.dastehjoor.DastehJoorWireCodec
 import com.example.game.kahroba.KahrobaCommand
 import com.example.game.kahroba.KahrobaMatchState
 import com.example.game.kahroba.KahrobaPhase
@@ -166,7 +174,8 @@ internal class SessionGameCommandHandler(
     private val triviaState: () -> TriviaMatchState? = { null },
     private val golYaPoochState: () -> GolYaPoochMatchState? = { null },
     private val dabernaState: () -> DabernaMatchState? = { null },
-    private val kahrobaState: () -> KahrobaMatchState? = { null }
+    private val kahrobaState: () -> KahrobaMatchState? = { null },
+    private val dastehJoorState: () -> DastehJoorState? = { null }
 ) {
 
     // -------------------------------------------------------------------------
@@ -1923,6 +1932,90 @@ internal class SessionGameCommandHandler(
             "kahroba-$tagSuffix-m$matchNo-s${kh.sequenceNumber}-actor:${localPlayerId.value}|${nextActionId("seq").value}"
         )
         return dispatch(unique, KahrobaWireCodec.encodeToEnvelope(command))
+    }
+
+    // -------------------------------------------------------------------------
+    // DastehJoor (Game #25 — JBDJ wire codec, HPKE A -> B sealed passing)
+    // -------------------------------------------------------------------------
+
+    fun dispatchDastehJoorPass(
+        outgoingSlotRef: DeckSlotRef,
+        sealedCardForRecipient: ByteArray
+    ): Result<ActionId> {
+        val dj = dastehJoorState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «دسته‌جور» وجود ندارد."))
+        if (dj.phase != DastehJoorPhase.PASSING_TURN && dj.phase != DastehJoorPhase.PASSING_SIMULTANEOUS) {
+            return Result.failure(IllegalStateException("الان زمان پاس دادن کارت نیست."))
+        }
+        val nowMs = maxOf(dj.lastEventLogicalMs + 1L, nowMs())
+        val cmd: DastehJoorCommand = if (dj.config.mode == DastehJoorMode.FAST_SIMULTANEOUS) {
+            DastehJoorCommand.SubmitSimultaneousPass(
+                actorPlayerId = localPlayerId,
+                roundIndex = dj.roundIndex,
+                expectedPassSeq = dj.passSeq,
+                outgoingSlotRef = outgoingSlotRef,
+                sealedCardForRecipient = sealedCardForRecipient,
+                nowLogicalMs = nowMs
+            )
+        } else {
+            DastehJoorCommand.PassCard(
+                actorPlayerId = localPlayerId,
+                roundIndex = dj.roundIndex,
+                expectedPassSeq = dj.passSeq,
+                outgoingSlotRef = outgoingSlotRef,
+                sealedCardForRecipient = sealedCardForRecipient,
+                nowLogicalMs = nowMs
+            )
+        }
+        val unique = ActionId(
+            "dj-pass-m${completedMatchCount()}-r${dj.roundIndex}-s${dj.passSeq}-actor:${localPlayerId.value}|${nextActionId("seq").value}"
+        )
+        return dispatch(unique, DastehJoorWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchDastehJoorClaim(
+        revealedEntries: List<com.example.game.carddeck.SecretCardSlotEntry>,
+        isBluffDeclaration: Boolean
+    ): Result<ActionId> {
+        val dj = dastehJoorState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «دسته‌جور» وجود ندارد."))
+        if (dj.phase != DastehJoorPhase.PASSING_TURN && dj.phase != DastehJoorPhase.PASSING_SIMULTANEOUS) {
+            return Result.failure(IllegalStateException("الان امکان اعلام «دست!» وجود ندارد."))
+        }
+        val cmd = DastehJoorCommand.ClaimHand(
+            claimantPlayerId = localPlayerId,
+            roundIndex = dj.roundIndex,
+            revealedEntries = revealedEntries,
+            isBluffDeclaration = isBluffDeclaration,
+            nowLogicalMs = maxOf(dj.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId(
+            "dj-claim-m${completedMatchCount()}-r${dj.roundIndex}-s${dj.sequenceNumber}-actor:${localPlayerId.value}|${nextActionId("seq").value}"
+        )
+        return dispatch(unique, DastehJoorWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchDastehJoorSlap(
+        raceEpoch: Int,
+        localReactionMs: Long,
+        clientClaimedAtMs: Long
+    ): Result<ActionId> {
+        val dj = dastehJoorState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «دسته‌جور» وجود ندارد."))
+        if (dj.phase != DastehJoorPhase.HAND_SLAP_RACE) {
+            return Result.failure(IllegalStateException("مسابقه اسلپ فعالی وجود ندارد."))
+        }
+        val cmd = DastehJoorCommand.SlapHand(
+            playerId = localPlayerId,
+            raceEpoch = raceEpoch,
+            localReactionMs = localReactionMs,
+            clientClaimedAtMs = clientClaimedAtMs,
+            nowLogicalMs = maxOf(dj.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId(
+            "dj-slap-m${completedMatchCount()}-re$raceEpoch-actor:${localPlayerId.value}|${nextActionId("seq").value}"
+        )
+        return dispatch(unique, DastehJoorWireCodec.encodeToEnvelope(cmd))
     }
 
     private fun dispatch(actionId: ActionId, envelope: VersionedPayloadEnvelope): Result<ActionId> {

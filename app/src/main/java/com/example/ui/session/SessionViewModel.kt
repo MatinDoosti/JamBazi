@@ -120,6 +120,7 @@ data class SessionScreenUiState(
     val showKhafashiSettingsSheet: Boolean = false,
     val showYogiSettingsSheet: Boolean = false,
     val showMenschSettingsSheet: Boolean = false,
+    val showDastehJoorSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
@@ -810,7 +811,8 @@ class SessionViewModel(
                 showHokmSettingsSheet = selectedGameId == HokmConstants.GAME_ID,
                 showKhafashiSettingsSheet = selectedGameId == KhafashiConstants.GAME_ID,
                 showYogiSettingsSheet = selectedGameId == YogiConstants.GAME_ID,
-                showMenschSettingsSheet = selectedGameId == MenschConstants.GAME_ID
+                showMenschSettingsSheet = selectedGameId == MenschConstants.GAME_ID,
+                showDastehJoorSettingsSheet = selectedGameId == com.example.game.dastehjoor.DastehJoorConstants.GAME_ID
             )
         }
     }
@@ -829,7 +831,8 @@ class SessionViewModel(
                 showHokmSettingsSheet = false,
                 showKhafashiSettingsSheet = false,
                 showYogiSettingsSheet = false,
-                showMenschSettingsSheet = false
+                showMenschSettingsSheet = false,
+                showDastehJoorSettingsSheet = false
             )
         }
     }
@@ -840,6 +843,37 @@ class SessionViewModel(
 
     fun closeEsmFamilSettings() {
         closeActiveGameSettings()
+    }
+
+    fun saveDastehJoorConfig(config: com.example.game.dastehjoor.DastehJoorConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.dastehjoor.DastehJoorConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val merged = existingSettings.copy(
+            selectedGameId = com.example.game.dastehjoor.DastehJoorConstants.GAME_ID,
+            maxPlayers = existingSettings.maxPlayers.coerceIn(
+                com.example.game.dastehjoor.DastehJoorConstants.MIN_PLAYERS,
+                com.example.game.dastehjoor.DastehJoorConstants.MAX_PLAYERS
+            ),
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            sessionGateway.updateLobbySettings(merged)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            showDastehJoorSettingsSheet = false,
+                            localErrorFa = null,
+                            statusMessageFa = "تنظیمات «دسته‌جور» در اتاق ثبت شد."
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(localErrorFa = err.message ?: "خطا در ذخیره تنظیمات دسته‌جور") }
+                }
+        }
     }
 
     fun saveEsmFamilConfig(config: EsmFamilConfig) {
@@ -2207,6 +2241,24 @@ class SessionViewModel(
         launchKahrobaAction { sessionGateway.discardKahrobaTokens(tokens) }
     fun selectKahrobaNoble(nobleId: Int) =
         launchKahrobaAction { sessionGateway.selectKahrobaNoble(nobleId) }
+
+    private fun launchDastehJoorAction(block: suspend () -> Result<Unit>) {
+        viewModelScope.launch {
+            val res = block()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun passDastehJoorCard(outgoingSlotRef: com.example.game.carddeck.DeckSlotRef) =
+        launchDastehJoorAction { sessionGateway.passDastehJoorCard(outgoingSlotRef) }
+
+    fun claimDastehJoorHand(isBluffDeclaration: Boolean) =
+        launchDastehJoorAction { sessionGateway.claimDastehJoorHand(isBluffDeclaration) }
+
+    fun slapDastehJoorHand(raceEpoch: Int, localReactionMs: Long, clientClaimedAtMs: Long) =
+        launchDastehJoorAction { sessionGateway.slapDastehJoorHand(raceEpoch, localReactionMs, clientClaimedAtMs) }
 
     private fun launchTriviaAction(block: suspend () -> Result<Unit>) {
         viewModelScope.launch {

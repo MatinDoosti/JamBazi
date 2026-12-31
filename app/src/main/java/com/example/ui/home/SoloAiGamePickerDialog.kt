@@ -57,6 +57,7 @@ import com.example.game.bluff.BluffConstants
 import com.example.game.trivia.TriviaConstants
 import com.example.game.golyapooch.GolYaPoochConstants
 import com.example.game.daberna.DabernaConstants
+import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.football.FootballConstants
 import com.example.game.chess.ChessConstants
@@ -212,6 +213,14 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
         descriptionFa = "موتورسازی استراتژیک گوهرها با دسته دقیق ۹۰ کارتی، ۱۰ اشراف‌زاده، ۵ گونه (پیش‌فرض تخلیه کامل میز) و ژتون‌های سه‌بعدی",
         icon = Icons.Filled.GridOn,
         allowedPlayerCounts = setOf(2, 3, 4)
+    ),
+    SoloAiGameOption(
+        gameId = DastehJoorConstants.GAME_ID,
+        titleFa = "دسته‌جور",
+        playerCountFa = "۳ تا ۸ نفره (ربات)",
+        descriptionFa = "پاس‌دادن پرهیجان کارت‌های دسته‌بندی‌شده و اسلپ دستی بی‌صدا با ربات‌های ۳ سطحی و حالت‌های کلاسیک، سریع و بلوف",
+        icon = Icons.Filled.Style,
+        allowedPlayerCounts = setOf(3, 4, 5, 6, 7, 8)
     )
 )
 

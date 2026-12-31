@@ -63,7 +63,8 @@ class PartyTournamentEngineTest {
                 "bluff",
                 "trivia",
                 "daberna",
-                "kahroba"
+                "kahroba",
+                "dasteh_joor"
             ),
             threePlayers
         )
@@ -94,7 +95,8 @@ class PartyTournamentEngineTest {
                 "trivia",
                 "gol_ya_pooch",
                 "daberna",
-                "kahroba"
+                "kahroba",
+                "dasteh_joor"
             ),
             fourPlayers
         )
@@ -120,7 +122,8 @@ class PartyTournamentEngineTest {
                 "tajer_shahr",
                 "bluff",
                 "trivia",
-                "gol_ya_pooch"
+                "gol_ya_pooch",
+                "dasteh_joor"
             ),
             sixPlayers
         )
@@ -130,7 +133,7 @@ class PartyTournamentEngineTest {
 
         val eightPlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(8).toSet()
         assertEquals(
-            setOf("mafia", "spy", "khafashi", "yogi", "codenames", "uno", "pantomime", "sher_yadet_nare"),
+            setOf("mafia", "spy", "khafashi", "yogi", "codenames", "uno", "pantomime", "sher_yadet_nare", "dasteh_joor"),
             eightPlayers
         )
         assertFalse("haft_khabis" in eightPlayers)

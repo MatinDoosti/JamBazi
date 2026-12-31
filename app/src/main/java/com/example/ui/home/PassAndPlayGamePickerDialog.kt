@@ -106,6 +106,9 @@ import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaDaubMode
 import com.example.game.daberna.DabernaRulesConfig
 import com.example.game.daberna.DabernaVariant
+import com.example.game.dastehjoor.DastehJoorConfig
+import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.dastehjoor.DastehJoorMode
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaRulesConfig
 import com.example.game.kahroba.KahrobaVariant
@@ -341,6 +344,12 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         mode = PassAndPlayMode.TABLETOP_TURN_BASED,
         descriptionFa = "کهربا (Splendor) روی یک گوشی: دسته دقیق ۹۰ کارتی، ۱۰ اشراف‌زاده، ۴ گونه و ژتون‌های سه‌بعدی (کارت رزرو کور فقط برای مالک نمایش داده می‌شود)!",
         icon = Icons.Filled.GridOn
+    ),
+    buildPassAndPlayOption(
+        gameId = DastehJoorConstants.GAME_ID,
+        mode = PassAndPlayMode.TABLETOP_TURN_BASED,
+        descriptionFa = "دسته‌جور روی یک گوشی: پاس کارت با پرده حریم خصوصی و صفحه اسلپ شعاعی چندلمسی برای ضربه هم‌زمان ۳ تا ۸ دوست!",
+        icon = Icons.Filled.Style
     )
 )
 
@@ -599,7 +608,8 @@ fun PassAndPlaySetupSheet(
     onStartTriviaMatch: ((playerNames: List<String>, config: TriviaRulesConfig) -> Unit)? = null,
     onStartGolYaPoochMatch: ((playerNames: List<String>, config: GolYaPoochRulesConfig) -> Unit)? = null,
     onStartDabernaMatch: ((playerNames: List<String>, config: DabernaRulesConfig) -> Unit)? = null,
-    onStartKahrobaMatch: ((playerNames: List<String>, config: KahrobaRulesConfig) -> Unit)? = null
+    onStartKahrobaMatch: ((playerNames: List<String>, config: KahrobaRulesConfig) -> Unit)? = null,
+    onStartDastehJoorMatch: ((playerNames: List<String>, config: DastehJoorConfig) -> Unit)? = null
 ) {
     val option = remember(gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == gameId }
@@ -1733,6 +1743,13 @@ fun PassAndPlaySetupSheet(
                                 onStartKahrobaMatch(
                                     sanitizedNames,
                                     KahrobaRulesConfig(variant = kahrobaVariant)
+                                )
+                            } else if (option.gameId == DastehJoorConstants.GAME_ID &&
+                                onStartDastehJoorMatch != null
+                            ) {
+                                onStartDastehJoorMatch(
+                                    sanitizedNames,
+                                    DastehJoorConfig(mode = DastehJoorMode.CLASSIC, totalRounds = 5)
                                 )
                             } else if (option.gameId == TriviaConstants.GAME_ID &&
                                 onStartTriviaMatch != null

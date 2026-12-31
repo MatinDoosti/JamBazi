@@ -17,6 +17,9 @@ import com.example.game.golyapooch.GolYaPoochRulesConfig
 import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaPrizeType
 import com.example.game.daberna.DabernaRulesConfig
+import com.example.game.dastehjoor.DastehJoorConfig
+import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.dastehjoor.DastehJoorPhase
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaGem
 import com.example.game.kahroba.KahrobaRulesConfig
@@ -158,6 +161,7 @@ class PassAndPlaySessionController {
     private var golYaPoochRunner: PassAndPlayGolYaPoochRunner? = null
     private var dabernaRunner: PassAndPlayDabernaRunner? = null
     private var kahrobaRunner: PassAndPlayKahrobaRunner? = null
+    private var dastehJoorRunner: PassAndPlayDastehJoorRunner? = null
     private var mafiaNarratorRunner: PassAndPlayMafiaNarratorRunner? = null
     private var isSoloAiMode: Boolean = false
     private var activeBotPlayerIds: Set<PlayerId> = emptySet()
@@ -173,6 +177,7 @@ class PassAndPlaySessionController {
     private var lastGolYaPoochRulesConfig: GolYaPoochRulesConfig = GolYaPoochRulesConfig()
     private var lastDabernaRulesConfig: DabernaRulesConfig = DabernaRulesConfig()
     private var lastKahrobaRulesConfig: KahrobaRulesConfig = KahrobaRulesConfig()
+    private var lastDastehJoorRulesConfig: DastehJoorConfig = DastehJoorConfig()
     private var lastNarratorName: String = "راوی"
     private var lastNarratorConfig: MafiaNarratorConfig = MafiaNarratorConfig()
 
@@ -492,6 +497,15 @@ class PassAndPlaySessionController {
                     matchSeed = matchSeed,
                     orderedPlayerIds = ids,
                     rulesConfig = cfg,
+                    onOutcome = ::applyOutcome
+                )
+            }
+            DastehJoorConstants.GAME_ID -> {
+                dastehJoorRunner = PassAndPlayDastehJoorRunner(
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    orderedPlayerIds = ids,
+                    rulesConfig = lastDastehJoorRulesConfig,
                     onOutcome = ::applyOutcome
                 )
             }
@@ -1341,6 +1355,95 @@ class PassAndPlaySessionController {
         publishSnapshot()
     }
 
+    fun startDastehJoorMatch(
+        playerNames: List<String>,
+        rulesConfig: DastehJoorConfig = DastehJoorConfig(),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        clearState()
+        val rawNames = sanitizePassAndPlayPlayerNames(playerNames).take(DastehJoorConstants.MAX_PLAYERS)
+        val cleanNames = if (rawNames.size >= DastehJoorConstants.MIN_PLAYERS) rawNames else listOf("بازیکن ۱", "بازیکن ۲", "بازیکن ۳")
+        activeGameId = DastehJoorConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("pnp-dasteh-joor")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+        val ids = cleanNames.indices.map { PlayerId("pnp_$it") }
+        orderedPlayerIds = ids
+        playerNamesById = ids.zip(cleanNames).toMap()
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = cleanNames[idx],
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        lastDastehJoorRulesConfig = rulesConfig
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        dastehJoorRunner = PassAndPlayDastehJoorRunner(
+            participantsList = snapshotsList,
+            matchSeed = matchSeed,
+            orderedPlayerIds = ids,
+            rulesConfig = rulesConfig,
+            onOutcome = ::applyOutcome
+        )
+        publishSnapshot()
+    }
+
+    fun startSoloDastehJoorMatch(
+        botCount: Int = 4,
+        rulesConfig: DastehJoorConfig = DastehJoorConfig(),
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        humanDisplayName: String = "شما",
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        clearState()
+        val safeBots = botCount.coerceIn(2, 7)
+        val cleanHumanName = humanDisplayName.replace('\r', ' ').replace('\n', ' ').trim()
+            .ifEmpty { "شما" }
+            .take(24)
+        val humanId = PlayerId("pnp_human")
+        val bots = BotPlayerCatalog.catalog.take(safeBots)
+        val ids = listOf(humanId) + bots.map { it.playerId }
+        val namesMap = buildMap {
+            put(humanId, cleanHumanName)
+            bots.forEach { put(it.playerId, it.displayNameFa) }
+        }
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = namesMap[pid] ?: pid.value,
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+        activeGameId = DastehJoorConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("solo-dasteh-joor")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+        orderedPlayerIds = ids
+        playerNamesById = namesMap
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        isSoloAiMode = true
+        activeBotPlayerIds = bots.map { it.playerId }.toSet()
+        activeBotDifficulty = botDifficulty
+        lastDastehJoorRulesConfig = rulesConfig
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        dastehJoorRunner = PassAndPlayDastehJoorRunner(
+            participantsList = snapshotsList,
+            matchSeed = matchSeed,
+            orderedPlayerIds = ids,
+            rulesConfig = rulesConfig,
+            botPlayerIds = activeBotPlayerIds,
+            botDifficulty = botDifficulty,
+            onOutcome = ::applyOutcome
+        )
+        publishSnapshot()
+    }
+
     fun startSoloBluffMatch(
         botCount: Int = 3,
         rulesConfig: BluffRulesConfig = BluffRulesConfig(),
@@ -1685,6 +1788,26 @@ class PassAndPlaySessionController {
             startKahrobaMatch(
                 playerNames = names,
                 rulesConfig = lastKahrobaRulesConfig,
+                seed = nextSeed
+            )
+            return
+        }
+        if (isSoloAiMode && gameId == DastehJoorConstants.GAME_ID) {
+            val humanName = orderedPlayerIds.firstOrNull()?.let { playerNamesById[it] } ?: "شما"
+            startSoloDastehJoorMatch(
+                botCount = activeBotPlayerIds.size.coerceIn(2, 7),
+                rulesConfig = lastDastehJoorRulesConfig,
+                botDifficulty = activeBotDifficulty ?: BotDifficulty.MEDIUM,
+                humanDisplayName = humanName,
+                seed = nextSeed
+            )
+            return
+        }
+        if (gameId == DastehJoorConstants.GAME_ID) {
+            val names = orderedPlayerIds.map { playerNamesById[it] ?: it.value }
+            startDastehJoorMatch(
+                playerNames = names,
+                rulesConfig = lastDastehJoorRulesConfig,
                 seed = nextSeed
             )
             return
@@ -2809,6 +2932,54 @@ class PassAndPlaySessionController {
         return ok
     }
 
+    fun passDastehJoorCard(actorPlayerId: PlayerId, outgoingSlotRef: com.example.game.carddeck.DeckSlotRef): Boolean {
+        val ok = dastehJoorRunner?.passCard(actorPlayerId, outgoingSlotRef) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun claimDastehJoorHand(claimantPlayerId: PlayerId, isBluff: Boolean): Boolean {
+        val ok = dastehJoorRunner?.claimHand(claimantPlayerId, isBluff) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun slapDastehJoorHand(playerId: PlayerId, localReactionMs: Long, clientClaimedAtMs: Long): Boolean {
+        val ok = dastehJoorRunner?.slapHand(playerId, localReactionMs, clientClaimedAtMs) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun handleDastehJoorMultiTouchSlap(playerIndex: Int, uptimeMs: Long): Boolean {
+        val ok = dastehJoorRunner?.handleMultiTouchSlap(playerIndex, uptimeMs) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun advanceDastehJoorNextRound(): Boolean {
+        val ok = dastehJoorRunner?.advanceNextRound() ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun resumeDastehJoorAfterBluff(): Boolean {
+        val ok = dastehJoorRunner?.resumeAfterBluff() ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun stepDastehJoorBots(): Boolean {
+        val ok = dastehJoorRunner?.stepSoloBotsIfReady() ?: return false
+        if (ok) publishSnapshot()
+        return ok
+    }
+
+    fun dastehJoorLocalHand(viewerId: PlayerId): List<com.example.game.dastehjoor.DastehJoorCardInstance> =
+        dastehJoorRunner?.localHandFor(viewerId).orEmpty()
+
+    fun dastehJoorSlappedOrder(): List<Int> =
+        dastehJoorRunner?.multiTouchSlappedOrder.orEmpty()
+
     fun submitTriviaAnswer(questionIndex: Int, optionIndex: Int, elapsedMs: Long): Boolean {
         val ok = triviaRunner?.submitAnswer(questionIndex, optionIndex, elapsedMs) ?: return false
         publishSnapshot()
@@ -2947,6 +3118,8 @@ class PassAndPlaySessionController {
             DabernaConstants.GAME_ID -> dabernaRunner?.computeRouting()?.toDecision()
                 ?: RoutingDecision(defaultPid)
             KahrobaConstants.GAME_ID -> kahrobaRunner?.computeRouting()?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            DastehJoorConstants.GAME_ID -> dastehJoorRunner?.computeRouting()?.toDecision()
                 ?: RoutingDecision(defaultPid)
             else -> RoutingDecision(defaultPid)
         }
@@ -3211,6 +3384,14 @@ class PassAndPlaySessionController {
                 val viewer = if (runner.isSoloMode) runner.humanPlayerId else runner.state.activePlayerId
                 runner.redactedStateFor(viewer)
             },
+            activeDastehJoorState = dastehJoorRunner?.let { runner ->
+                val viewer = if (runner.isSoloMode) runner.humanPlayerId else runner.state.activePlayerId
+                runner.redactedStateFor(viewer)
+            },
+            localDastehJoorHand = dastehJoorRunner?.let { runner ->
+                val viewer = if (runner.isSoloMode) runner.humanPlayerId else runner.state.activePlayerId
+                if (viewer != null) runner.localHandFor(viewer) else emptyList()
+            }.orEmpty(),
             activeTriviaState = triviaRunner?.let { runner ->
                 if (runner.isSoloMode) {
                     runner.state.redactedForViewer(runner.humanPlayerId)
@@ -3336,6 +3517,7 @@ class PassAndPlaySessionController {
         golYaPoochRunner = null
         dabernaRunner = null
         kahrobaRunner = null
+        dastehJoorRunner = null
         mafiaNarratorRunner = null
         isSoloAiMode = false
         activeBotPlayerIds = emptySet()

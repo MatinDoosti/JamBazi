@@ -96,7 +96,7 @@ class SavedTablePresetTest {
     fun ruleSummaryChips_producesNonEmptyChipsAcrossAllRegisteredGames() {
         val registry = DefaultGameRegistry.create()
         val plugins = registry.allVerifiedPlugins()
-        assertEquals(24, plugins.size)
+        assertEquals(25, plugins.size)
         plugins.forEach { plugin ->
             val chips = SavedTableSummaryBuilder.ruleSummaryChips(
                 gameId = plugin.metadata.id,

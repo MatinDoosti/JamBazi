@@ -193,7 +193,9 @@ class Batch3BConfidentialityAndLiveLanTest {
             // Batch 3A 5
             "battleship", "bluff", "gol_ya_pooch", "kahroba", "pantomime",
             // Batch 3B 5
-            "daberna", "esm_famil", "khafashi", "sher_yadet_nare", "trivia"
+            "daberna", "esm_famil", "khafashi", "sher_yadet_nare", "trivia",
+            // v1.1 Batch C (Game #25)
+            "dasteh_joor"
         )
         val sealedIds = registry.allVerifiedPlugins()
             .filterIsInstance<EngineBackedGamePlugin<*, *>>()
@@ -201,7 +203,7 @@ class Batch3BConfidentialityAndLiveLanTest {
             .map { it.metadata.id }
             .toSet()
         assertEquals(expectedSealed, sealedIds)
-        assertEquals(17, sealedIds.size)
+        assertEquals(18, sealedIds.size)
     }
 
     @Test

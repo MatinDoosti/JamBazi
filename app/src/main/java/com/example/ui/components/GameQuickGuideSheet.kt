@@ -786,6 +786,7 @@ fun GuideMiniVisualCanvas(
                     GuideVisualKind.GOL_YA_POOCH_HANDS -> drawGolYaPoochHandsVisual()
                     GuideVisualKind.DABERNA_LOTTO_BOARD -> drawDabernaLottoBoardVisual()
                     GuideVisualKind.KAHROBA_GEM_MARKET -> drawKahrobaGemMarketVisual()
+                    GuideVisualKind.DASTEH_JOOR_SLAP_STACK -> drawDastehJoorSlapStackVisual()
                 }
             }
 
@@ -906,6 +907,7 @@ private fun guideBackdropColors(
     GuideVisualKind.GOL_YA_POOCH_HANDS -> listOf(Color(0xFF4C0D1A), Color(0xFF7F1D2C))
     GuideVisualKind.DABERNA_LOTTO_BOARD -> listOf(Color(0xFF3E2212), Color(0xFF6B3E26))
     GuideVisualKind.KAHROBA_GEM_MARKET -> listOf(Color(0xFF0E1B33), Color(0xFF243B55))
+    GuideVisualKind.DASTEH_JOOR_SLAP_STACK -> listOf(Color(0xFF063A28), Color(0xFF146B4C))
 }
 
 private fun DrawScope.drawMiniPlayingCard(
@@ -1742,6 +1744,37 @@ private fun DrawScope.drawKahrobaGemMarketVisual() {
         drawCircle(col, radius = 12.dp.toPx(), center = Offset(x, y))
         drawCircle(Color.White.copy(alpha = 0.85f), radius = 9.5.dp.toPx(), center = Offset(x, y), style = Stroke(1.6.dp.toPx()))
     }
+}
+
+private fun DrawScope.drawDastehJoorSlapStackVisual() {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    // Concentric silent slap ring
+    drawCircle(Color(0x38FDE68A), radius = 44.dp.toPx(), center = Offset(cx, cy), style = Stroke(1.6.dp.toPx()))
+    drawCircle(Color(0x55F59E0B), radius = 30.dp.toPx(), center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
+    // 4 fanned jewel cards
+    val colors = listOf(Color(0xFFD97706), Color(0xFF2563EB), Color(0xFF7C3AED), Color(0xFFDC2626))
+    val cardW = 30.dp.toPx()
+    val cardH = 44.dp.toPx()
+    colors.forEachIndexed { idx, color ->
+        val dx = (idx - 1.5f) * 20.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(cx + dx - cardW / 2f, cy - cardH / 2f),
+            size = Size(cardW, cardH),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+        )
+        drawRoundRect(
+            color = Color(0xFFFFFBEB),
+            topLeft = Offset(cx + dx - cardW / 2f, cy - cardH / 2f),
+            size = Size(cardW, cardH),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            style = Stroke(1.6.dp.toPx())
+        )
+    }
+    // Central gold slap medallion
+    drawCircle(Color(0xFFF59E0B), radius = 14.dp.toPx(), center = Offset(cx, cy + 4.dp.toPx()))
+    drawCircle(Color(0xFFFDE68A), radius = 11.dp.toPx(), center = Offset(cx, cy + 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
 }
 
 

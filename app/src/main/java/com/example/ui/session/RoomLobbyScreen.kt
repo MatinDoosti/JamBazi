@@ -138,6 +138,8 @@ import com.example.game.golyapooch.GolYaPoochConstants
 import com.example.game.golyapooch.GolYaPoochRulesConfig
 import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaRulesConfig
+import com.example.game.dastehjoor.DastehJoorConfig
+import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaRulesConfig
 import com.example.game.trivia.TriviaConstants
@@ -935,6 +937,11 @@ fun RoomLobbyScreen(
                         KahrobaRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
                             .getOrElse { KahrobaRulesConfig() }
                     }
+                    val isDastehJoor = selectedGameId == DastehJoorConstants.GAME_ID
+                    val dastehJoorConfig = remember(room.settings?.customOptions) {
+                        DastehJoorConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                            .getOrElse { DastehJoorConfig() }
+                    }
                     val isTrivia = selectedGameId == TriviaConstants.GAME_ID
                     val triviaConfig = remember(room.settings?.customOptions) {
                         TriviaRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -949,6 +956,7 @@ fun RoomLobbyScreen(
                         isGolYaPooch -> "گل یا پوچ"
                         isDaberna -> "دبرنا"
                         isKahroba -> "کهربا"
+                        isDastehJoor -> "دسته‌جور"
                         isTrivia -> "اطلاعات عمومی"
                         isSherYadetNare -> "شعر یادت نره"
                         isSnakesAndLadders -> "مار و پله"
@@ -1066,6 +1074,15 @@ fun RoomLobbyScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.testTag("lobby_kahroba_summary")
+                                            )
+                                        }
+                                        isDastehJoor -> {
+                                            Text(
+                                                text = "${dastehJoorConfig.mode.titleFa} • ${PersianDigits.format(dastehJoorConfig.totalRounds)} دور • ${PersianDigits.format(dastehJoorConfig.turnTimerSec)}ث" +
+                                                    if (dastehJoorConfig.bluffEnabled) " • بلوف فعال" else "",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_dasteh_joor_summary")
                                             )
                                         }
                                         isTrivia -> {

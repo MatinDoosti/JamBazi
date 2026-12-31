@@ -419,6 +419,12 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("discardKahrobaTokens not implemented"))
     suspend fun selectKahrobaNoble(nobleId: Int): Result<Unit> =
         Result.failure(UnsupportedOperationException("selectKahrobaNoble not implemented"))
+    suspend fun passDastehJoorCard(outgoingSlotRef: com.example.game.carddeck.DeckSlotRef): Result<Unit> =
+        Result.failure(UnsupportedOperationException("passDastehJoorCard not implemented"))
+    suspend fun claimDastehJoorHand(isBluffDeclaration: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("claimDastehJoorHand not implemented"))
+    suspend fun slapDastehJoorHand(raceEpoch: Int, localReactionMs: Long, clientClaimedAtMs: Long): Result<Unit> =
+        Result.failure(UnsupportedOperationException("slapDastehJoorHand not implemented"))
     suspend fun submitTriviaAnswer(questionIndex: Int, optionIndex: Int, elapsedMs: Long): Result<Unit> =
         Result.failure(UnsupportedOperationException("submitTriviaAnswer not implemented"))
     suspend fun useTriviaLifeline(lifeline: com.example.game.trivia.TriviaLifeline): Result<Unit> =
@@ -1545,6 +1551,22 @@ class JamBaziSessionManager(
 
     override suspend fun selectKahrobaNoble(nobleId: Int): Result<Unit> =
         activeController?.selectKahrobaNoble(nobleId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun passDastehJoorCard(outgoingSlotRef: com.example.game.carddeck.DeckSlotRef): Result<Unit> =
+        activeController?.passDastehJoorCard(outgoingSlotRef)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun claimDastehJoorHand(isBluffDeclaration: Boolean): Result<Unit> =
+        activeController?.claimDastehJoorHand(isBluffDeclaration)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun slapDastehJoorHand(
+        raceEpoch: Int,
+        localReactionMs: Long,
+        clientClaimedAtMs: Long
+    ): Result<Unit> =
+        activeController?.slapDastehJoorHand(raceEpoch, localReactionMs, clientClaimedAtMs)?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun submitTriviaAnswer(questionIndex: Int, optionIndex: Int, elapsedMs: Long): Result<Unit> =

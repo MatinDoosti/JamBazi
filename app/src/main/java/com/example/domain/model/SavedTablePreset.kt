@@ -13,6 +13,8 @@ import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesConstants
 import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaRulesConfig
+import com.example.game.dastehjoor.DastehJoorConfig
+import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.esmfamil.EsmFamilConfig
@@ -325,6 +327,16 @@ object SavedTableSummaryBuilder {
                     cfg.variant.usesCities -> "فتح شهرها"
                     cfg.variant.isMarketExhaustion -> "تخلیه میز"
                     else -> "تا ${PersianDigits.format(cfg.variant.targetPoints)} امتیاز"
+                }
+            }
+            DastehJoorConstants.GAME_ID -> {
+                val cfg = DastehJoorConfig.fromRawConfigMap(clean).getOrElse { DastehJoorConfig() }
+                chips += cfg.mode.titleFa
+                chips += "${PersianDigits.format(cfg.totalRounds)} دور"
+                chips += "${PersianDigits.format(cfg.turnTimerSec)}ث"
+                if (cfg.bluffEnabled) chips += "بلوف"
+                if (cfg.customCategories.isNotEmpty()) {
+                    chips += "${PersianDigits.format(cfg.customCategories.size)} دسته سفارشی"
                 }
             }
             TriviaConstants.GAME_ID -> {

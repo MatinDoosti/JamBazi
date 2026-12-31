@@ -27,7 +27,8 @@ enum class GuideVisualKind {
     TRIVIA_QUIZ_STAGE,
     GOL_YA_POOCH_HANDS,
     DABERNA_LOTTO_BOARD,
-    KAHROBA_GEM_MARKET
+    KAHROBA_GEM_MARKET,
+    DASTEH_JOOR_SLAP_STACK
 }
 
 /**
@@ -1117,6 +1118,48 @@ object GameQuickGuideCatalog {
                 ),
                 correctOptionIndex = 0,
                 explanationFa = "طبق قوانین کهربا در جم‌بازی، کارت‌های رزروشده هیچ تخفیف کارت دائمی ندارند و اگر تا پایان بازی خریده نشوند، امتیاز چاپی آن‌ها از امتیاز شما کسر می‌شود!"
+            )
+        ),
+        GameQuickGuide(
+            gameId = "dasteh_joor",
+            titleFa = "دسته‌جور",
+            estimatedReadSeconds = 20,
+            goalFa = "۴ کارت از یک دسته ایرانی بساز، دستی دکمه «دست!» را بزن و پیش از بقیه روی دکمه بی‌صدای اسلپ بکوب!",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "هدف",
+                    titleFa = "۴ کارت هم‌دسته بساز",
+                    summaryFa = "به تعداد بازیکنان (N) دسته ۴تایی پخش می‌شود. در هر نوبت یک کارت اضافی به نفر کناری بده؛ کارت تازه‌گرفته را نمی‌توانی فوری برگردانی!",
+                    concreteExampleFa = "اگر از ابتدا کسی ۴ کارت هم‌دسته بگیرد، بازی خودکار بُر دوباره می‌خورد.",
+                    visualKind = GuideVisualKind.DASTEH_JOOR_SLAP_STACK
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "نوبت تو",
+                    titleFa = "هیچ راهنمای خودکاری وجود ندارد!",
+                    summaryFa = "حتی وقتی دستت جور می‌شود هیچ چراغ، لرزش یا صدایی نمی‌آید؛ باید خودت چشم‌تیز باشی و دستی «دست!» بزنی.",
+                    concreteExampleFa = "روی گوشی بقیه هم دکمه «بزن رو دست!» کاملاً بی‌صدا و بدون ویبره ظاهر می‌شود.",
+                    visualKind = GuideVisualKind.DASTEH_JOOR_SLAP_STACK
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "راز برد",
+                    titleFa = "امتیازدهی N, N-2..0 و بلوف",
+                    summaryFa = "جورکننده N امتیاز، نفر دوم N-2، نفر سوم N-3 و آخرین نفر ۰ امتیاز می‌گیرد. در حالت بلوف، هر کس روی دست دروغی اسلپ بزند ۱- می‌گیرد!",
+                    concreteExampleFa = "اگر بلوف بزنی و هیچ‌کس فریب نخورد، خودت ۱- امتیاز می‌گیری!",
+                    visualKind = GuideVisualKind.DASTEH_JOOR_SLAP_STACK
+                )
+            ),
+            proTipFa = "در حالت یک‌گوشی همه دست‌ها را هم‌زمان دور دایره چندلمسی بگذارید و آماده ضربه باشید!",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "وقتی دستت ۴ کارت هم‌دسته می‌شود چه اتفاقی می‌افتد؟",
+                optionsFa = listOf(
+                    "هیچ علامتی نمی‌آید و باید خودت دستی «دست!» را بزنی",
+                    "کارت‌ها می‌درخشند و گوشی ویبره می‌رود"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "در دسته‌جور هیچ راهنمای خودکار یا لرزشی وجود ندارد و حواس‌جمع بودن کلید برد است!"
             )
         )
     )

@@ -99,6 +99,8 @@ import com.example.game.daberna.DabernaBotAi
 import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaPhase
 import com.example.game.kahroba.KahrobaBotAi
+import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.dastehjoor.DastehJoorPhase
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaPhase
 import com.example.game.football.FootballConstants
@@ -171,6 +173,8 @@ import com.example.ui.bluff.BluffGameplayScreen
 import com.example.ui.trivia.TriviaGameplayScreen
 import com.example.ui.golyapooch.GolYaPoochGameplayScreen
 import com.example.ui.daberna.DabernaGameplayScreen
+import com.example.ui.dastehjoor.DastehJoorGameplayScreen
+import com.example.ui.dastehjoor.MultiTouchRadialSlapPad
 import com.example.ui.kahroba.KahrobaGameplayScreen
 import com.example.ui.football.FootballGameplayScreen
 import com.example.ui.chess.ChessGameplayScreen
@@ -1928,6 +1932,62 @@ private fun PassAndPlayGameContent(
                 onRematch = controller::rematch,
                 onExit = if (isFinished) onExitToHome else onRequestExit
             )
+        }
+        DastehJoorConstants.GAME_ID -> {
+            val state = snapshot.activeDastehJoorState ?: return
+            val viewerId = if (uiState.isSoloAiMode) {
+                uiState.playerIds.firstOrNull { it !in uiState.botPlayerIds } ?: uiState.activePlayerId
+            } else {
+                state.activePlayerId ?: uiState.activePlayerId
+            }
+            LaunchedEffect(
+                uiState.isSoloAiMode,
+                state.phase,
+                state.passSeq,
+                state.raceEpoch,
+                state.raceSlapsByPlayer.size
+            ) {
+                if (!uiState.isSoloAiMode) return@LaunchedEffect
+                if (state.phase == DastehJoorPhase.MATCH_FINISHED) return@LaunchedEffect
+                if (state.phase == DastehJoorPhase.PASSING_TURN && state.activePlayerId != viewerId) {
+                    kotlinx.coroutines.delay(550L)
+                    controller.stepDastehJoorBots()
+                } else if (state.phase == DastehJoorPhase.PASSING_SIMULTANEOUS &&
+                    state.seatOrder.any { it in uiState.botPlayerIds && it !in state.simultaneousReadyPlayers }
+                ) {
+                    kotlinx.coroutines.delay(350L)
+                    controller.stepDastehJoorBots()
+                } else if (state.phase == DastehJoorPhase.HAND_SLAP_RACE) {
+                    kotlinx.coroutines.delay(250L)
+                    controller.stepDastehJoorBots()
+                }
+            }
+            if (!uiState.isSoloAiMode && state.phase == DastehJoorPhase.HAND_SLAP_RACE) {
+                val names = state.seatOrder.map { uiState.playerNames[it] ?: it.value }
+                val initiatorIdx = state.seatOrder.indexOf(state.raceInitiatorPlayerId).coerceAtLeast(0)
+                MultiTouchRadialSlapPad(
+                    raceEpoch = state.raceEpoch,
+                    playerNames = names,
+                    initiatorIndex = initiatorIdx,
+                    slappedOrder = controller.dastehJoorSlappedOrder(),
+                    onPlayerSlap = { idx, uptime -> controller.handleDastehJoorMultiTouchSlap(idx, uptime) }
+                )
+            } else {
+                DastehJoorGameplayScreen(
+                    state = state,
+                    localPlayerId = viewerId,
+                    localHand = controller.dastehJoorLocalHand(viewerId),
+                    playerDisplayNames = uiState.playerNames,
+                    turnRemainingMs = null,
+                    onPassCard = { ref -> controller.passDastehJoorCard(viewerId, ref) },
+                    onClaimHand = { isBluff -> controller.claimDastehJoorHand(viewerId, isBluff) },
+                    onSlapHand = { _, reactionMs, claimedAt ->
+                        controller.slapDastehJoorHand(viewerId, reactionMs, claimedAt)
+                    },
+                    onAdvanceNextRound = { controller.advanceDastehJoorNextRound() },
+                    onResumeAfterBluff = { controller.resumeDastehJoorAfterBluff() }
+                )
+            }
         }
         BluffConstants.GAME_ID -> {
             val state = snapshot.activeBluffState ?: return

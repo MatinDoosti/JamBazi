@@ -16,6 +16,8 @@ import com.example.game.core.GameParticipantSnapshot
 import com.example.game.core.PlayerMatchStanding
 import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaPhase
+import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.dastehjoor.DastehJoorPhase
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.esmfamil.EsmFamilConstants
@@ -314,6 +316,7 @@ object MatchAwardResolver {
         GolYaPoochConstants.GAME_ID -> "دست‌تند استاد" to "🤲"
         KhafashiConstants.GAME_ID -> "حافظه آهنین" to "🦇"
         YogiConstants.GAME_ID -> "قهرمان تعادل" to "🧘"
+        DastehJoorConstants.GAME_ID -> "دست‌برقی" to "⚡"
         else -> "قهرمان میز" to "🏆"
     }
 
@@ -344,7 +347,8 @@ object MatchAwardResolver {
         displayNames: Map<PlayerId, String>,
         avatars: Map<PlayerId, String> = emptyMap(),
         localPlayerId: PlayerId? = null,
-        localAvatarToken: String? = null
+        localAvatarToken: String? = null,
+        contextStats: MatchAwardContextStats = MatchAwardContextStats()
     ): UnifiedVictoryPodiumPayload? {
         if (standings.isEmpty()) return null
         val sorted = standings.sortedWith(compareBy<PlayerMatchStanding>({ it.rank }, { -it.totalScore }))
@@ -363,7 +367,7 @@ object MatchAwardResolver {
                 isBot = BotPlayerCatalog.isBotPlayerId(st.playerId)
             )
         }
-        val awards = resolveRichAwards(gameId, entries, maxAwards = 3)
+        val awards = resolveRichAwards(gameId, entries, maxAwards = 3, stats = contextStats)
         return UnifiedVictoryPodiumPayload(
             gameId = gameId,
             entries = entries,
@@ -454,6 +458,12 @@ object MatchAwardResolver {
                     snapshot.activeKahrobaState.standings,
                     snapshot.activeKahrobaState.participants.associateBy { it.playerId }
                 )
+            snapshot.activeDastehJoorState?.phase == DastehJoorPhase.MATCH_FINISHED ->
+                Triple(
+                    DastehJoorConstants.GAME_ID,
+                    snapshot.activeDastehJoorState.standings,
+                    snapshot.activeDastehJoorState.participants.associateBy { it.playerId }
+                )
             else -> null
         }
         val nonNullExtracted = extracted ?: return null
@@ -463,13 +473,24 @@ object MatchAwardResolver {
             participants.forEach { (pid, part) -> if (part.displayName.isNotBlank()) put(pid, part.displayName) }
             playerNameOverrides.forEach { (pid, name) -> if (name.isNotBlank()) put(pid, name) }
         }
+        val contextStats = if (gameId == DastehJoorConstants.GAME_ID) {
+            val dj = snapshot.activeDastehJoorState
+            val bestBluffer = dj?.stats?.successfulBluffFoolsByPlayer?.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key
+            MatchAwardContextStats(
+                fastestSlapPlayerId = dj?.stats?.fastestSlapPlayerId,
+                masterBlufferPlayerId = bestBluffer
+            )
+        } else {
+            MatchAwardContextStats()
+        }
         return buildPayload(
             gameId = gameId,
             standings = standings,
             displayNames = mergedNames,
             avatars = snapshot.participantAvatars,
             localPlayerId = snapshot.localPlayerId,
-            localAvatarToken = snapshot.localAvatarToken
+            localAvatarToken = snapshot.localAvatarToken,
+            contextStats = contextStats
         )
     }
 

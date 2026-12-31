@@ -94,7 +94,8 @@ object DefaultGameRegistry {
             com.example.game.trivia.TriviaGamePlugin(),
             com.example.game.golyapooch.GolYaPoochGamePlugin(),
             com.example.game.daberna.DabernaGamePlugin(),
-            com.example.game.kahroba.KahrobaGamePlugin()
+            com.example.game.kahroba.KahrobaGamePlugin(),
+            com.example.game.dastehjoor.DastehJoorGamePlugin()
         )
         for (plugin in plugins) {
             val result = registry.register(plugin)

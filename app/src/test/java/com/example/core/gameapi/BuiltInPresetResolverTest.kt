@@ -12,7 +12,7 @@ class BuiltInPresetResolverTest {
     fun all24RegisteredPlugins_produceThreeValidPresetsWithPersianHints() {
         val registry = DefaultGameRegistry.create()
         val plugins = registry.allVerifiedPlugins()
-        assertEquals(24, plugins.size)
+        assertEquals(25, plugins.size)
 
         for (plugin in plugins) {
             val presets = BuiltInPresetResolver.resolveFor(plugin)

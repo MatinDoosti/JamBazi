@@ -18,6 +18,8 @@ import com.example.game.golyapooch.GolYaPoochConstants
 import com.example.game.golyapooch.GolYaPoochPhase
 import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaPhase
+import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.dastehjoor.DastehJoorPhase
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaPhase
 import com.example.game.trivia.TriviaRulesEngine
@@ -359,6 +361,12 @@ object CompletedMatchRecordExtractor {
                 KahrobaConstants.GAME_ID,
                 snapshot.activeKahrobaState.standings,
                 snapshot.activeKahrobaState.participants.associateBy { it.playerId }
+            )
+        snapshot.activeDastehJoorState?.phase == DastehJoorPhase.MATCH_FINISHED ->
+            Triple(
+                DastehJoorConstants.GAME_ID,
+                snapshot.activeDastehJoorState.standings,
+                snapshot.activeDastehJoorState.participants.associateBy { it.playerId }
             )
         else -> null
     }

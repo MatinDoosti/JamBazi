@@ -86,7 +86,7 @@ class PartyOrganizerModelsTest {
     @Test
     fun pickerEngine_filtersAllFourteenGamesAndAvoidsImmediateRepeat() {
         val candidates = buildPartyGameCandidates(DefaultGameRegistry.create().catalogGames())
-        assertEquals(24, candidates.size)
+        assertEquals(25, candidates.size)
 
         val fourPlayerPassAndPlay = PartyGamePickerEngine.eligibleGames(
             candidates = candidates,
@@ -136,13 +136,13 @@ class PartyOrganizerModelsTest {
         assertEquals(1, PartyGamePickerEngine.eligibleGames(listOf(strictlyEvenCandidate), 2, PartyFilterMode.ALL).size)
         assertEquals(1, PartyGamePickerEngine.eligibleGames(listOf(strictlyEvenCandidate), 4, PartyFilterMode.ALL).size)
 
-        // All solo AI setup dialogs support 2..4 players (no 8-player solo AI mode exists).
+        // DastehJoor is the only solo AI setup supporting up to 8 players (no 12-player solo AI mode exists).
         val eightPlayerSoloAi = PartyGamePickerEngine.eligibleGames(
             candidates = candidates,
             playerCount = 8,
             mode = PartyFilterMode.SOLO_AI
         )
-        assertTrue(eightPlayerSoloAi.isEmpty())
+        assertEquals(listOf("dasteh_joor"), eightPlayerSoloAi.map { it.gameId })
 
         val twelvePlayerSoloAi = PartyGamePickerEngine.eligibleGames(
             candidates = candidates,

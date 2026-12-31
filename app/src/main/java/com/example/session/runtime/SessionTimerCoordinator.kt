@@ -6,6 +6,9 @@ import com.example.game.codenames.CodenamesBinaryCodec
 import com.example.game.codenames.CodenamesCommand
 import com.example.game.codenames.CodenamesMatchState
 import com.example.game.codenames.CodenamesPhase
+import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.dastehjoor.DastehJoorPhase
+import com.example.game.dastehjoor.DastehJoorState
 import com.example.game.dotsandboxes.DotsAndBoxesBinaryCodec
 import com.example.game.dotsandboxes.DotsAndBoxesCommand
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
@@ -84,7 +87,8 @@ internal data class SessionTimerInput(
     val yogi: YogiMatchState? = null,
     val mafia: MafiaMatchState? = null,
     val pantomime: PantomimeState? = null,
-    val sherYadetNare: SherYadetNareState? = null
+    val sherYadetNare: SherYadetNareState? = null,
+    val dastehJoor: DastehJoorState? = null
 )
 
 /**
@@ -396,6 +400,30 @@ internal class SessionTimerCoordinator {
                 durationMs = synDurationMs,
                 nowMs = nowMs
             )
+        }
+
+        val dj = input.dastehJoor
+        if (dj != null) {
+            if (dj.phase == DastehJoorPhase.PASSING_TURN || dj.phase == DastehJoorPhase.PASSING_SIMULTANEOUS) {
+                result[SyncedTimerKeys.DASTEH_JOOR_TURN] = localAnchoredRemainingMs(
+                    instanceKey = "dj-turn:${dj.matchId}:r${dj.roundIndex}:s${dj.passSeq}:${dj.turnStartedLogicalMs}",
+                    remoteStartedAtMs = dj.turnStartedLogicalMs,
+                    durationMs = dj.config.turnTimerMs,
+                    nowMs = nowMs
+                )
+            } else if (dj.phase == DastehJoorPhase.HAND_SLAP_RACE) {
+                val graceMs = if (dj.raceIsBluff) {
+                    DastehJoorConstants.BLUFF_RACE_GRACE_MS
+                } else {
+                    DastehJoorConstants.SLAP_RACE_GRACE_MS
+                }
+                result[SyncedTimerKeys.DASTEH_JOOR_RACE] = localAnchoredRemainingMs(
+                    instanceKey = "dj-race:${dj.matchId}:r${dj.roundIndex}:re${dj.raceEpoch}",
+                    remoteStartedAtMs = dj.raceStartedLogicalMs,
+                    durationMs = graceMs,
+                    nowMs = nowMs
+                )
+            }
         }
 
         val mafia = input.mafia

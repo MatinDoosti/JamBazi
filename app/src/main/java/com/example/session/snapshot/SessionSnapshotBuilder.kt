@@ -5,6 +5,8 @@ import com.example.game.bluff.BluffMatchState
 import com.example.game.trivia.TriviaMatchState
 import com.example.game.golyapooch.GolYaPoochMatchState
 import com.example.game.daberna.DabernaMatchState
+import com.example.game.dastehjoor.DastehJoorCardInstance
+import com.example.game.dastehjoor.DastehJoorState
 import com.example.game.kahroba.KahrobaMatchState
 import com.example.game.football.FootballMatchState
 import com.example.game.chaharbarg.ChaharBargLocalCardEntry
@@ -110,6 +112,8 @@ data class SessionSnapshotInput(
     val activeGolYaPoochState: GolYaPoochMatchState? = null,
     val activeDabernaState: DabernaMatchState? = null,
     val activeKahrobaState: KahrobaMatchState? = null,
+    val activeDastehJoorState: DastehJoorState? = null,
+    val localDastehJoorHand: List<DastehJoorCardInstance> = emptyList(),
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,
@@ -197,6 +201,8 @@ object SessionSnapshotBuilder {
             activeGolYaPoochState = input.activeGolYaPoochState?.redactedForViewer(input.localPlayerId),
             activeDabernaState = input.activeDabernaState,
             activeKahrobaState = input.activeKahrobaState?.redactedForViewer(input.localPlayerId),
+            activeDastehJoorState = input.activeDastehJoorState?.redactedForViewer(input.localPlayerId),
+            localDastehJoorHand = input.localDastehJoorHand,
             verifiedHpkeKeyCount = input.verifiedHpkeKeyCount,
             localDraftSnapshot = input.localDraftSnapshot,
             technicalRaftLeaderId = input.technicalRaftLeaderId,

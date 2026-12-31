@@ -21,7 +21,7 @@ class LanTournamentTest {
     @Test
     fun recommendedLineup_coversAllTwentyFourCatalogGames_andNeverRepeatsBackToBack() {
         val catalog = DefaultGameRegistry.create().catalogGames()
-        assertEquals(24, catalog.size)
+        assertEquals(25, catalog.size)
 
         val lineup = LanTournamentEngine.generateRecommendedLineup(
             availableGames = catalog,

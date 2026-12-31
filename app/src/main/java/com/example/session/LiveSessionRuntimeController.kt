@@ -33,6 +33,10 @@ import com.example.game.golyapooch.GolYaPoochMatchState
 import com.example.game.daberna.DabernaCommand
 import com.example.game.daberna.DabernaMatchState
 import com.example.game.daberna.DabernaPrizeType
+import com.example.game.dastehjoor.DastehJoorCardInstance
+import com.example.game.dastehjoor.DastehJoorDealer
+import com.example.game.dastehjoor.DastehJoorState
+import com.example.game.dastehjoor.DastehJoorStateMachine
 import com.example.game.kahroba.KahrobaCommand
 import com.example.game.kahroba.KahrobaGem
 import com.example.game.kahroba.KahrobaMatchState
@@ -122,6 +126,7 @@ import com.example.session.games.lifecycle.BattleshipLifecycleDriver
 import com.example.session.games.lifecycle.BluffLifecycleDriver
 import com.example.session.games.lifecycle.GolYaPoochLifecycleDriver
 import com.example.session.games.lifecycle.DabernaLifecycleDriver
+import com.example.session.games.lifecycle.DastehJoorLifecycleDriver
 import com.example.session.games.lifecycle.KahrobaLifecycleDriver
 import com.example.session.games.lifecycle.TriviaLifecycleDriver
 import com.example.session.games.lifecycle.FootballLifecycleDriver
@@ -257,6 +262,7 @@ class LiveSessionRuntimeController(
         dealerDabernaSecrets.clear()
         dealerKhafashiSecrets.clear()
         dealerSnakesSeeds.clear()
+        dastehJoorDriver.clearSecrets()
     }
     private fun activeMatchSecretKey(): String? {
         val roomId = activeRoomId ?: return null
@@ -348,6 +354,7 @@ class LiveSessionRuntimeController(
     private val golYaPoochDriver = GolYaPoochLifecycleDriver(botCoordinator)
     private val dabernaDriver = DabernaLifecycleDriver(botCoordinator)
     private val kahrobaDriver = KahrobaLifecycleDriver(botCoordinator)
+    private val dastehJoorDriver = DastehJoorLifecycleDriver(botCoordinator)
     private val menschDriver = MenschLifecycleDriver(botCoordinator)
     private val unoDriver = UnoLifecycleDriver(botCoordinator)
     private val haftKhabisDriver = HaftKhabisLifecycleDriver(botCoordinator)
@@ -443,7 +450,8 @@ class LiveSessionRuntimeController(
         triviaState = { stateMachine?.activeGameStateAs(TriviaMatchState::class.java) },
         golYaPoochState = { stateMachine?.activeGameStateAs(GolYaPoochMatchState::class.java) },
         dabernaState = { stateMachine?.activeGameStateAs(DabernaMatchState::class.java) },
-        kahrobaState = { stateMachine?.activeGameStateAs(KahrobaMatchState::class.java) }
+        kahrobaState = { stateMachine?.activeGameStateAs(KahrobaMatchState::class.java) },
+        dastehJoorState = { stateMachine?.activeGameStateAs(DastehJoorState::class.java) }
     )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
@@ -606,6 +614,7 @@ class LiveSessionRuntimeController(
         golYaPoochDriver.reset()
         dabernaDriver.reset()
         kahrobaDriver.reset()
+        dastehJoorDriver.reset()
         hokmDriver.reset()
         menschDriver.reset()
         mafiaDriver.reset()
@@ -1710,6 +1719,53 @@ class LiveSessionRuntimeController(
         gameCommandHandler.dispatchKahrobaCommand(KahrobaCommand.SelectNoble(nobleId, now), "noble")
     }
 
+    suspend fun passDastehJoorCard(outgoingSlotRef: DeckSlotRef): Result<ActionId> = onActor {
+        val roomId = activeRoomId ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val st = stateMachine?.activeGameStateAs(DastehJoorState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «دسته‌جور» وجود ندارد."))
+        val sealed = if (st.isSealedMode) {
+            val entry = dastehJoorDriver.localSecretEntryForRef(outgoingSlotRef)
+                ?: return@onActor Result.failure(IllegalStateException("اطلاعات رمزنگاری کارت یافت نشد."))
+            val recipient = DastehJoorStateMachine.nextClockwiseSeat(st.seatOrder, localPlayerId)
+            val key = verifiedHpkePublicKeys[recipient]
+                ?: return@onActor Result.failure(IllegalStateException("کلید عمومی همسایه هنوز تأیید نشده است."))
+            DastehJoorDealer.sealCardTransfer(
+                roomId = roomId,
+                matchId = st.matchId,
+                roundIndex = st.roundIndex,
+                passSeq = st.passSeq + 1,
+                recipientPlayerId = recipient,
+                entry = entry,
+                recipientHpkeKey = key,
+                sealerHook = hpkeSealerHook
+            ).getOrElse { return@onActor Result.failure(it) }
+        } else {
+            ByteArray(0)
+        }
+        gameCommandHandler.dispatchDastehJoorPass(outgoingSlotRef, sealed)
+    }
+
+    suspend fun claimDastehJoorHand(isBluffDeclaration: Boolean): Result<ActionId> = onActor {
+        val st = stateMachine?.activeGameStateAs(DastehJoorState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «دسته‌جور» وجود ندارد."))
+        val refs = st.handSlotRefsByPlayer[localPlayerId].orEmpty()
+        val revealed = if (st.isSealedMode) {
+            dastehJoorDriver.localSecretEntriesForRefs(refs)
+                ?: return@onActor Result.failure(IllegalStateException("اطلاعات رمزنگاری دست کامل نیست."))
+        } else {
+            emptyList()
+        }
+        gameCommandHandler.dispatchDastehJoorClaim(revealed, isBluffDeclaration)
+    }
+
+    suspend fun slapDastehJoorHand(
+        raceEpoch: Int,
+        localReactionMs: Long,
+        clientClaimedAtMs: Long
+    ): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchDastehJoorSlap(raceEpoch, localReactionMs, clientClaimedAtMs)
+    }
+
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> = onActor {
         gameCommandHandler.completeKhafashiCountStep(expectedStep)
     }
@@ -1941,6 +1997,7 @@ class LiveSessionRuntimeController(
         golYaPoochDriver.reset()
         dabernaDriver.reset()
         kahrobaDriver.reset()
+        dastehJoorDriver.reset()
                 menschDriver.reset()
                 clearBatch3LocalSecrets()
                 seenSocialEventIds.clear()
@@ -2130,6 +2187,7 @@ class LiveSessionRuntimeController(
             driveSnakesAndLaddersDealerOnActor(node)
             driveKahrobaDealerOnActor(node)
             driveKahrobaLifecycleOnActor(node)
+            driveDastehJoorLifecycleOnActor(node)
             driveChaharBargLifecycleOnActor(node)
             driveHokmLifecycleOnActor(node)
             driveMenschLifecycleOnActor(node)
@@ -2393,6 +2451,7 @@ class LiveSessionRuntimeController(
                     driveSnakesAndLaddersDealerOnActor(it)
                     driveKahrobaDealerOnActor(it)
                     driveKahrobaLifecycleOnActor(it)
+                    driveDastehJoorLifecycleOnActor(it)
                     driveChaharBargLifecycleOnActor(it)
                     driveHokmLifecycleOnActor(it)
                     driveMenschLifecycleOnActor(it)
@@ -3029,7 +3088,8 @@ class LiveSessionRuntimeController(
             yogi = currentYogiState(),
             mafia = currentMafiaState(),
             pantomime = currentPantomimeState(),
-            sherYadetNare = currentSherYadetNareState()
+            sherYadetNare = currentSherYadetNareState(),
+            dastehJoor = currentDastehJoorState()
         )
     }
 
@@ -3051,7 +3111,8 @@ class LiveSessionRuntimeController(
             yogi = sm.activeGameStateAs(YogiMatchState::class.java),
             mafia = sm.activeGameStateAs(MafiaMatchState::class.java),
             pantomime = sm.activeGameStateAs(PantomimeState::class.java),
-            sherYadetNare = sm.activeGameStateAs(SherYadetNareState::class.java)
+            sherYadetNare = sm.activeGameStateAs(SherYadetNareState::class.java),
+            dastehJoor = sm.activeGameStateAs(DastehJoorState::class.java)
         )
     }
 
@@ -4518,6 +4579,43 @@ class LiveSessionRuntimeController(
         )
     }
 
+    private fun driveDastehJoorLifecycleOnActor(node: RaftNode) {
+        val roomId = activeRoomId ?: return
+        val room = stateMachine?.roomState ?: return
+        dastehJoorDriver.drive(
+            roomId = roomId,
+            roomPhase = room.phase,
+            completedMatchCount = room.completedMatchCount,
+            state = stateMachine?.activeGameStateAs(DastehJoorState::class.java),
+            localPlayerId = localPlayerId,
+            localHpkeKeyPair = localHpkeKeyPair,
+            verifiedHpkePublicKeys = verifiedHpkePublicKeys,
+            sealerHook = hpkeSealerHook,
+            securityRandom = securityRandom,
+            isLeader = node.role == RaftRole.LEADER,
+            isLeaderWithCommittedNoOp = node.role == RaftRole.LEADER && node.noOpCommittedInCurrentTerm,
+            nowMs = clock.nowMs(),
+            localAnchoredRemainingMs = timerCoordinator::localAnchoredRemainingMs,
+            isActionPendingOrApplied = { actionId ->
+                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            },
+            proposeCommand = { id, env -> node.proposeCommand(id, env, originPeerId = localPeerId.value) },
+            enqueueCommand = ::enqueueCommandOnActor,
+            onErrorFa = { lastErrorFa = it },
+            onBotEmoteEvent = ::maybeTriggerBotEmoteOnActor
+        )
+    }
+
+    private fun currentDastehJoorState(): DastehJoorState? {
+        val sm = stateMachine ?: return null
+        val raw = if (sm.activeGameId != null) {
+            sm.activeGameStateAs(DastehJoorState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(DastehJoorState::class.java)
+        } ?: return null
+        return raw.redactedForViewer(localPlayerId)
+    }
+
     private fun driveChaharBargLifecycleOnActor(node: RaftNode) {
         val roomId = activeRoomId ?: return
         val room = stateMachine?.roomState ?: return
@@ -5071,6 +5169,8 @@ class LiveSessionRuntimeController(
                 activeGolYaPoochState = currentGolYaPoochState(),
                 activeDabernaState = currentDabernaState(),
                 activeKahrobaState = currentKahrobaState(),
+                activeDastehJoorState = currentDastehJoorState(),
+                localDastehJoorHand = dastehJoorDriver.localHand(),
                 verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
                 localDraftSnapshot = localDraftController.snapshot(),
                 technicalRaftLeaderId = raftNode?.leaderId,
