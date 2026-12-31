@@ -63,6 +63,8 @@ import com.example.session.TabletopEmotes
 import com.example.ui.carddeck.partitionPeripheralOpponents
 import com.example.ui.carddeck.rotateOpponentsFromLocal
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.theme.SaffronGold
 import kotlin.math.roundToInt
 
@@ -135,10 +137,12 @@ fun BoxScope.TabletopEmoteOverlayLayer(
     topClearance: Dp = 54.dp,
     bottomStripClearance: Dp = 112.dp,
     bottomBubbleClearance: Dp = 122.dp,
-    compactViewport: Boolean = false
+    compactViewport: Boolean = false,
+    playSoundEffects: Boolean = true
 ) {
     val hostState = LocalTabletopEmotes.current ?: return
     val haptics = rememberTabletopHaptics()
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
 
     val opponents = remember(seatOrder, localPlayerId) {
         rotateOpponentsFromLocal(seatOrder, localPlayerId)
@@ -147,21 +151,36 @@ fun BoxScope.TabletopEmoteOverlayLayer(
         partitionPeripheralOpponents(opponents)
     }
 
-    // Floating bubbles anchored to each player's seat
+    // Floating bubbles anchored to each player's seat with gentle Bezier-like arc lift
     hostState.activeEmotes.forEach { emote ->
         key(emote.id) {
-            val scaleAnim = remember(emote.id) { Animatable(0.72f) }
-            val alphaAnim = remember(emote.id) { Animatable(0f) }
+            val scaleAnim = remember(emote.id) { Animatable(if (animationsEnabled) 0.62f else 1f) }
+            val alphaAnim = remember(emote.id) { Animatable(if (animationsEnabled) 0f else 1f) }
+            val arcAnim = remember(emote.id) { Animatable(if (animationsEnabled) 0f else 1f) }
             LaunchedEffect(emote.id) {
-                scaleAnim.snapTo(0.72f)
+                if (playSoundEffects) {
+                    GameSfxSynthesizer.play(GameSfxCue.EMOTE_POP)
+                }
+                if (!animationsEnabled) {
+                    scaleAnim.snapTo(1f)
+                    alphaAnim.snapTo(1f)
+                    arcAnim.snapTo(1f)
+                    return@LaunchedEffect
+                }
+                scaleAnim.snapTo(0.62f)
                 alphaAnim.snapTo(0f)
-                alphaAnim.animateTo(1f, animationSpec = tween(150, easing = FastOutSlowInEasing))
+                arcAnim.snapTo(0f)
+                alphaAnim.animateTo(1f, animationSpec = tween(140, easing = FastOutSlowInEasing))
                 scaleAnim.animateTo(
                     1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium
                     )
+                )
+                arcAnim.animateTo(
+                    1f,
+                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
                 )
             }
 
@@ -207,6 +226,12 @@ fun BoxScope.TabletopEmoteOverlayLayer(
                     }
                     .zIndex(42f)
                     .graphicsLayer {
+                        val arcProgress = arcAnim.value
+                        val liftDir = if (anchorInfo.alignment == Alignment.TopCenter) 1f else -1f
+                        val curvedShiftY = liftDir * (1f - arcProgress) * 18.dp.toPx()
+                        val swayX = kotlin.math.sin(arcProgress * Math.PI).toFloat() * 6.dp.toPx()
+                        translationX = swayX
+                        translationY = curvedShiftY
                         scaleX = scaleAnim.value
                         scaleY = scaleAnim.value
                         alpha = alphaAnim.value
@@ -278,7 +303,7 @@ fun BoxScope.TabletopEmoteOverlayLayer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TabletopEmotes.ALL.forEach { item: TabletopEmoteDefinition ->
+                TabletopEmotes.ALL_REACTIONS.forEach { item: TabletopEmoteDefinition ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xFF1A2538),

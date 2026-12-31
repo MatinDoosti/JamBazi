@@ -70,6 +70,35 @@ data class PodiumPlayerEntry(
 )
 
 /**
+ * توکن آیکون برداری اختیاری برای نشان‌های سکوی قهرمانی (جایگزین ایموجی خام در رابط کاربری نسخه ۱.۱).
+ */
+enum class AwardIconToken {
+    TROPHY,
+    CROWN,
+    BOLT,
+    SHIELD,
+    STAR,
+    HANDSHAKE,
+    TARGET,
+    FLAME,
+    BRAIN,
+    DICE,
+    MEDAL
+}
+
+/**
+ * آمار تکمیلی اختیاری مسابقه برای اهدای نشان‌های خلاقانه و زمینه‌محور روی سکو.
+ */
+data class MatchAwardContextStats(
+    val fastestSlapPlayerId: PlayerId? = null,
+    val bestDrawerPlayerId: PlayerId? = null,
+    val sharpestGuesserPlayerId: PlayerId? = null,
+    val masterBlufferPlayerId: PlayerId? = null,
+    val comebackPlayerId: PlayerId? = null,
+    val slowestWinnerPlayerId: PlayerId? = null
+)
+
+/**
  * نشان و عنوان طنز/رقابتی پایان مسابقه که به‌صورت قطعی از روی نوع بازی و جدول امتیاز محاسبه می‌شود.
  */
 data class MatchAwardBadge(
@@ -77,7 +106,8 @@ data class MatchAwardBadge(
     val titleFa: String,
     val recipientPlayerId: PlayerId?,
     val recipientNameFa: String,
-    val iconEmoji: String
+    val iconEmoji: String,
+    val iconToken: AwardIconToken? = null
 )
 
 /**
@@ -161,6 +191,109 @@ object MatchAwardResolver {
         return awards.take(2)
     }
 
+    /**
+     * نسخه غنی‌شده نسخه ۱.۱: تا ۳ نشان طنز/رقابتی همراه با توکن آیکون برداری می‌سازد.
+     * متد قدیمی [resolveAwards] برای سازگاری کامل با آزمون‌ها و کدهای قبلی دست‌نخورده باقی مانده است.
+     */
+    fun resolveRichAwards(
+        gameId: String,
+        entries: List<PodiumPlayerEntry>,
+        maxAwards: Int = 3,
+        stats: MatchAwardContextStats = MatchAwardContextStats()
+    ): List<MatchAwardBadge> {
+        if (entries.isEmpty()) return emptyList()
+        val byId = entries.associateBy { it.playerId }
+        val base = resolveAwards(gameId, entries).map { badge ->
+            badge.copy(iconToken = badge.iconToken ?: iconTokenForAwardId(badge.id, gameId))
+        }.toMutableList()
+
+        fun addSpecial(id: String, titleFa: String, playerId: PlayerId?, emoji: String, token: AwardIconToken) {
+            if (base.size >= maxAwards) return
+            val target = playerId?.let { byId[it] } ?: return
+            if (base.any { it.id == id }) return
+            base += MatchAwardBadge(
+                id = id,
+                titleFa = titleFa,
+                recipientPlayerId = target.playerId,
+                recipientNameFa = cleanShortName(target.displayNameFa),
+                iconEmoji = emoji,
+                iconToken = token
+            )
+        }
+
+        addSpecial("fastest_hand", "دست‌برقی", stats.fastestSlapPlayerId, "⚡", AwardIconToken.BOLT)
+        addSpecial("best_drawer", "پیکاسو جمع", stats.bestDrawerPlayerId, "🎨", AwardIconToken.STAR)
+        addSpecial("sharp_eye", "چشم‌تیز", stats.sharpestGuesserPlayerId, "🎯", AwardIconToken.TARGET)
+        addSpecial("master_bluffer", "بلوف‌زن قهار", stats.masterBlufferPlayerId, "🎭", AwardIconToken.FLAME)
+        addSpecial("comeback_king", "بازگشت طوفانی", stats.comebackPlayerId, "🔥", AwardIconToken.FLAME)
+        addSpecial("steady_winner", "سنگین‌فکر", stats.slowestWinnerPlayerId, "🧠", AwardIconToken.BRAIN)
+
+        // Ensure lively 3rd fun badge for >=3-player matches when room permits
+        if (base.size < maxAwards) {
+            val sorted = entries.sortedWith(compareBy<PodiumPlayerEntry>({ it.rank }, { -it.score }))
+            val third = sorted.firstOrNull { it.rank == 3 } ?: sorted.lastOrNull()
+            if (third != null && base.none { it.recipientPlayerId == third.playerId && it.id == "table_spirit" }) {
+                val (extraId, extraTitle, extraEmoji, extraToken) = when (gameId) {
+                    DabernaConstants.GAME_ID,
+                    SnakesAndLaddersConstants.GAME_ID,
+                    MenschConstants.GAME_ID -> Quad("lucky_charm", "خوش‌شانس‌ترین", "🎲", AwardIconToken.DICE)
+                    BluffConstants.GAME_ID,
+                    SpyConstants.GAME_ID,
+                    MafiaConstants.GAME_ID -> Quad("poker_face", "خونسردترین", "🛡️", AwardIconToken.SHIELD)
+                    else -> Quad("table_spirit", "جنگجوی میز", "🏅", AwardIconToken.MEDAL)
+                }
+                if (base.none { it.id == extraId }) {
+                    base += MatchAwardBadge(
+                        id = extraId,
+                        titleFa = extraTitle,
+                        recipientPlayerId = third.playerId,
+                        recipientNameFa = cleanShortName(third.displayNameFa),
+                        iconEmoji = extraEmoji,
+                        iconToken = extraToken
+                    )
+                }
+            }
+        }
+        return base.take(maxAwards)
+    }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    private fun iconTokenForAwardId(awardId: String, gameId: String): AwardIconToken = when (awardId) {
+        "shared_champion" -> AwardIconToken.HANDSHAKE
+        "closest_rivalry" -> AwardIconToken.TARGET
+        "decisive_victory" -> AwardIconToken.STAR
+        "game_champion" -> when (gameId) {
+            HokmConstants.GAME_ID, TajerShahrConstants.GAME_ID -> AwardIconToken.CROWN
+            ChessConstants.GAME_ID, KahrobaConstants.GAME_ID -> AwardIconToken.BRAIN
+            TriviaConstants.GAME_ID, EsmFamilConstants.GAME_ID, UnoConstants.GAME_ID -> AwardIconToken.BOLT
+            HaftKhabisConstants.GAME_ID -> AwardIconToken.FLAME
+            SnakesAndLaddersConstants.GAME_ID, MenschConstants.GAME_ID -> AwardIconToken.DICE
+            else -> AwardIconToken.TROPHY
+        }
+        else -> AwardIconToken.MEDAL
+    }
+
+    /**
+     * انتخاب قطعی حداکثر ۴ بازی پیشنهادی متناسب با تعداد بازیکنان فعلی برای رأی‌گیری بازی بعدی.
+     */
+    fun buildSuggestedNextGames(
+        currentGameId: String,
+        playerCount: Int,
+        availableGames: List<com.example.core.gameapi.GameMetadata>,
+        maxSuggestions: Int = 4
+    ): List<com.example.core.gameapi.GameMetadata> {
+        val eligible = availableGames
+            .filter { it.id != currentGameId && it.playerLimit.isSupported(playerCount.coerceAtLeast(2)) }
+        if (eligible.isEmpty()) return emptyList()
+        val distinctByCategory = eligible
+            .groupBy { it.category }
+            .values
+            .mapNotNull { it.firstOrNull() }
+        val ordered = (distinctByCategory + eligible).distinctBy { it.id }
+        return ordered.take(maxSuggestions.coerceIn(2, 4))
+    }
+
     fun championAwardFor(gameId: String): Pair<String, String> = when (gameId) {
         TajerShahrConstants.GAME_ID -> "امپراتور املاک" to "🏰"
         HokmConstants.GAME_ID -> "حاکم بلامنازع" to "👑"
@@ -230,7 +363,7 @@ object MatchAwardResolver {
                 isBot = BotPlayerCatalog.isBotPlayerId(st.playerId)
             )
         }
-        val awards = resolveAwards(gameId, entries)
+        val awards = resolveRichAwards(gameId, entries, maxAwards = 3)
         return UnifiedVictoryPodiumPayload(
             gameId = gameId,
             entries = entries,

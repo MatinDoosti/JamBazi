@@ -1804,6 +1804,51 @@ class LiveSessionRuntimeController(
         Result.success(actionId)
     }
 
+    suspend fun proposeNextGameVote(
+        voteId: String,
+        candidateGameIds: List<String>
+    ): Result<ActionId> = onActor {
+        val command = RoomGovernanceCommand.ProposeNextGameVote(
+            proposerId = localPlayerId,
+            voteId = voteId,
+            candidateGameIds = candidateGameIds,
+            nowLogicalMs = clock.nowMs()
+        )
+        val actionId = nextActionId("next-game-prop")
+        enqueueCommandOnActor(actionId, RoomGovernanceCodec.encodeToEnvelope(command))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun castNextGameVote(
+        voteId: String,
+        selectedGameId: String
+    ): Result<ActionId> = onActor {
+        val command = RoomGovernanceCommand.CastNextGameVote(
+            voterId = localPlayerId,
+            voteId = voteId,
+            selectedGameId = selectedGameId,
+            nowLogicalMs = clock.nowMs()
+        )
+        val actionId = nextActionId("next-game-cast")
+        enqueueCommandOnActor(actionId, RoomGovernanceCodec.encodeToEnvelope(command))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun resolveNextGameVote(
+        voteId: String
+    ): Result<ActionId> = onActor {
+        val command = RoomGovernanceCommand.ResolveNextGameVote(
+            voteId = voteId,
+            nowLogicalMs = clock.nowMs()
+        )
+        val actionId = nextActionId("next-game-res")
+        enqueueCommandOnActor(actionId, RoomGovernanceCodec.encodeToEnvelope(command))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
     /**
      * خروج باوقار از اتاق:
      * اگر گره فعلی رهبر فنی Raft باشد، فرمان `LeaveRoom` و انتقال رهبری (§3.10) را اجرا کرده و تا
@@ -2499,6 +2544,9 @@ class LiveSessionRuntimeController(
                     is RoomGovernanceCommand.ProposeEarlyTermination -> cmd.proposerPlayerId == senderPlayerId
                     is RoomGovernanceCommand.CastEarlyTerminationVote -> cmd.voterPlayerId == senderPlayerId
                     is RoomGovernanceCommand.ResolveEarlyTerminationTimeout -> true
+                    is RoomGovernanceCommand.ProposeNextGameVote -> cmd.proposerId == senderPlayerId
+                    is RoomGovernanceCommand.CastNextGameVote -> cmd.voterId == senderPlayerId
+                    is RoomGovernanceCommand.ResolveNextGameVote -> true
                 }
             }
             VersionedPayloadEnvelope.CONTENT_TYPE_GAME_COMMAND -> {

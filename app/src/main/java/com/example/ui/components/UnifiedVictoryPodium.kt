@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -26,12 +28,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,13 +71,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
+import com.example.session.AwardIconToken
 import com.example.session.MatchAwardBadge
 import com.example.session.PodiumPlayerEntry
 import com.example.session.UnifiedVictoryPodiumPayload
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.GamePacingConfig
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.theme.SaffronGold
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private object PodiumPalette {
     val WalnutTop = Color(0xFF281D14)
@@ -101,30 +120,70 @@ fun UnifiedVictoryPodiumCard(
     returnButtonLabelFa: String = "بازگشت به لابی",
     onRematch: (() -> Unit)? = null,
     onReturnToLobby: (() -> Unit)? = null,
+    onOpenNextGameVote: (() -> Unit)? = null,
     compact: Boolean = false,
     rematchTestTag: String = "unified_podium_rematch_button",
-    returnTestTag: String = "unified_podium_return_button"
+    returnTestTag: String = "unified_podium_return_button",
+    nextGameVoteTestTag: String = "unified_podium_next_game_vote_button"
 ) {
     val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
-    val revealProgress = remember(payload.gameId, payload.entries.map { "${it.playerId.value}:${it.score}" }) {
-        Animatable(if (animationsEnabled) 0f else 1f)
+    val haptics = rememberTabletopHaptics()
+    val payloadKey = remember(payload.gameId, payload.entries) {
+        "${payload.gameId}|" + payload.entries.joinToString(",") { "${it.playerId.value}:${it.score}" }
     }
-    val sparkleProgress = remember(payload.gameId, payload.entries.map { "${it.playerId.value}:${it.score}" }) {
-        Animatable(if (animationsEnabled) 0f else 1f)
-    }
+    val reveal3 = remember(payloadKey) { Animatable(if (animationsEnabled) 0f else 1f) }
+    val reveal2 = remember(payloadKey) { Animatable(if (animationsEnabled) 0f else 1f) }
+    val reveal1 = remember(payloadKey) { Animatable(if (animationsEnabled) 0f else 1f) }
+    val crownDrop = remember(payloadKey) { Animatable(if (animationsEnabled) 0f else 1f) }
+    val sparkleProgress = remember(payloadKey) { Animatable(if (animationsEnabled) 0f else 1f) }
 
-    LaunchedEffect(animationsEnabled, payload.gameId, payload.entries.size) {
+    LaunchedEffect(animationsEnabled, payloadKey) {
         if (!animationsEnabled) {
-            revealProgress.snapTo(1f)
+            reveal3.snapTo(1f)
+            reveal2.snapTo(1f)
+            reveal1.snapTo(1f)
+            crownDrop.snapTo(1f)
             sparkleProgress.snapTo(1f)
             return@LaunchedEffect
         }
-        revealProgress.snapTo(0f)
+        reveal3.snapTo(0f)
+        reveal2.snapTo(0f)
+        reveal1.snapTo(0f)
+        crownDrop.snapTo(0f)
         sparkleProgress.snapTo(0f)
-        revealProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-        )
+
+        // Choreographed 3rd -> 2nd -> 1st spring reveal + crown drop + fanfare/stamp SFX
+        GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        haptics.celebrationBurst()
+
+        launch {
+            reveal3.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+        delay(120L)
+        launch {
+            reveal2.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+        delay(140L)
+        launch {
+            reveal1.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+            )
+        }
+        delay(210L)
+        launch {
+            GameSfxSynthesizer.play(GameSfxCue.AWARD_STAMP)
+            crownDrop.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium)
+            )
+        }
         sparkleProgress.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = 1_450, easing = FastOutSlowInEasing)
@@ -240,7 +299,10 @@ fun UnifiedVictoryPodiumCard(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         PodiumStepsRow(
                             topThree = topThree,
-                            reveal = revealProgress.value,
+                            revealFirst = reveal1.value,
+                            revealSecond = reveal2.value,
+                            revealThird = reveal3.value,
+                            crownDrop = crownDrop.value,
                             compact = effectiveCompact,
                             sharedFirst = payload.isSharedFirstPlace
                         )
@@ -261,8 +323,8 @@ fun UnifiedVictoryPodiumCard(
                         }
                     }
 
-                    // Unified Action Bar (>= 48.dp touch targets, stacked on narrow screens to prevent clipping)
-                    if (onRematch != null || onReturnToLobby != null) {
+                    // Unified 3-action Bar (>= 48.dp touch targets, stacked cleanly on narrow screens)
+                    if (onRematch != null || onOpenNextGameVote != null || onReturnToLobby != null) {
                         if (stackButtons) {
                             Column(
                                 modifier = Modifier
@@ -277,6 +339,13 @@ fun UnifiedVictoryPodiumCard(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
+                                if (onOpenNextGameVote != null) {
+                                    PodiumNextGameVoteButton(
+                                        onClick = onOpenNextGameVote,
+                                        testTag = nextGameVoteTestTag,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                                 if (onReturnToLobby != null) {
                                     PodiumReturnButton(
                                         labelFa = returnButtonLabelFa,
@@ -287,26 +356,38 @@ fun UnifiedVictoryPodiumCard(
                                 }
                             }
                         } else {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (onRematch != null) {
-                                    PodiumRematchButton(
-                                        onClick = onRematch,
-                                        testTag = rematchTestTag,
-                                        modifier = Modifier.weight(1.3f)
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (onRematch != null) {
+                                        PodiumRematchButton(
+                                            onClick = onRematch,
+                                            testTag = rematchTestTag,
+                                            modifier = Modifier.weight(1.3f)
+                                        )
+                                    }
+                                    if (onReturnToLobby != null) {
+                                        PodiumReturnButton(
+                                            labelFa = returnButtonLabelFa,
+                                            onClick = onReturnToLobby,
+                                            testTag = returnTestTag,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
-                                if (onReturnToLobby != null) {
-                                    PodiumReturnButton(
-                                        labelFa = returnButtonLabelFa,
-                                        onClick = onReturnToLobby,
-                                        testTag = returnTestTag,
-                                        modifier = Modifier.weight(1f)
+                                if (onOpenNextGameVote != null) {
+                                    PodiumNextGameVoteButton(
+                                        onClick = onOpenNextGameVote,
+                                        testTag = nextGameVoteTestTag,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
@@ -321,7 +402,10 @@ fun UnifiedVictoryPodiumCard(
 @Composable
 private fun PodiumStepsRow(
     topThree: List<PodiumPlayerEntry>,
-    reveal: Float,
+    revealFirst: Float,
+    revealSecond: Float,
+    revealThird: Float,
+    crownDrop: Float,
     compact: Boolean,
     sharedFirst: Boolean
 ) {
@@ -342,7 +426,8 @@ private fun PodiumStepsRow(
                     entry = topThree[0],
                     visualSlotRank = 1,
                     pillarHeight = firstHeight,
-                    reveal = reveal,
+                    reveal = revealFirst,
+                    crownDrop = crownDrop,
                     compact = compact,
                     isGoldHighlight = true,
                     modifier = Modifier.widthIn(min = 120.dp, max = 160.dp)
@@ -360,7 +445,8 @@ private fun PodiumStepsRow(
                     entry = topThree[1],
                     visualSlotRank = if (topThree[1].rank == 1) 1 else 2,
                     pillarHeight = if (sharedFirst) firstHeight else secondHeight,
-                    reveal = reveal,
+                    reveal = revealSecond,
+                    crownDrop = crownDrop,
                     compact = compact,
                     isGoldHighlight = topThree[1].rank == 1,
                     modifier = Modifier
@@ -371,7 +457,8 @@ private fun PodiumStepsRow(
                     entry = topThree[0],
                     visualSlotRank = 1,
                     pillarHeight = firstHeight,
-                    reveal = reveal,
+                    reveal = revealFirst,
+                    crownDrop = crownDrop,
                     compact = compact,
                     isGoldHighlight = true,
                     modifier = Modifier
@@ -392,7 +479,8 @@ private fun PodiumStepsRow(
                     entry = topThree[1],
                     visualSlotRank = if (topThree[1].rank == 1) 1 else 2,
                     pillarHeight = if (topThree[1].rank == 1) firstHeight else secondHeight,
-                    reveal = reveal,
+                    reveal = revealSecond,
+                    crownDrop = crownDrop,
                     compact = compact,
                     isGoldHighlight = topThree[1].rank == 1,
                     modifier = Modifier.weight(1f)
@@ -402,7 +490,8 @@ private fun PodiumStepsRow(
                     entry = topThree[0],
                     visualSlotRank = 1,
                     pillarHeight = firstHeight,
-                    reveal = reveal,
+                    reveal = revealFirst,
+                    crownDrop = crownDrop,
                     compact = compact,
                     isGoldHighlight = true,
                     modifier = Modifier.weight(1.12f)
@@ -420,7 +509,8 @@ private fun PodiumStepsRow(
                         2 -> secondHeight
                         else -> thirdHeight
                     },
-                    reveal = reveal,
+                    reveal = revealThird,
+                    crownDrop = crownDrop,
                     compact = compact,
                     isGoldHighlight = topThree[2].rank == 1,
                     modifier = Modifier.weight(1f)
@@ -436,6 +526,7 @@ private fun PodiumPillarColumn(
     visualSlotRank: Int,
     pillarHeight: Dp,
     reveal: Float,
+    crownDrop: Float,
     compact: Boolean,
     isGoldHighlight: Boolean,
     modifier: Modifier = Modifier
@@ -471,13 +562,20 @@ private fun PodiumPillarColumn(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
         ) {
-            // Crown badge for rank #1
+            // Shimmering crown drop for rank #1
             if (isGoldHighlight) {
                 Icon(
                     imageVector = Icons.Filled.WorkspacePremium,
                     contentDescription = "نفر اول",
                     tint = PodiumPalette.GoldTop,
-                    modifier = Modifier.size(if (compact) 16.dp else 20.dp)
+                    modifier = Modifier
+                        .size(if (compact) 18.dp else 22.dp)
+                        .graphicsLayer {
+                            translationY = -(1f - crownDrop) * 20.dp.toPx()
+                            scaleX = 0.6f + 0.4f * crownDrop
+                            scaleY = 0.6f + 0.4f * crownDrop
+                            alpha = crownDrop.coerceIn(0f, 1f)
+                        }
                 )
             } else {
                 Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
@@ -582,7 +680,31 @@ private fun PodiumAwardChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(text = award.iconEmoji, fontSize = if (compact) 12.sp else 14.sp)
+            val tokenIcon = award.iconToken?.let { token ->
+                when (token) {
+                    AwardIconToken.TROPHY -> Icons.Filled.EmojiEvents
+                    AwardIconToken.CROWN -> Icons.Filled.WorkspacePremium
+                    AwardIconToken.BOLT -> Icons.Filled.Bolt
+                    AwardIconToken.SHIELD -> Icons.Filled.Shield
+                    AwardIconToken.STAR -> Icons.Filled.Star
+                    AwardIconToken.HANDSHAKE -> Icons.Filled.Handshake
+                    AwardIconToken.TARGET -> Icons.Filled.TrackChanges
+                    AwardIconToken.FLAME -> Icons.Filled.LocalFireDepartment
+                    AwardIconToken.BRAIN -> Icons.Filled.Psychology
+                    AwardIconToken.DICE -> Icons.Filled.Casino
+                    AwardIconToken.MEDAL -> Icons.Filled.MilitaryTech
+                }
+            }
+            if (tokenIcon != null) {
+                Icon(
+                    imageVector = tokenIcon,
+                    contentDescription = null,
+                    tint = PodiumPalette.GoldTop,
+                    modifier = Modifier.size(if (compact) 13.dp else 15.dp)
+                )
+            } else {
+                Text(text = award.iconEmoji, fontSize = if (compact) 12.sp else 14.sp)
+            }
             Text(
                 text = "${award.titleFa}: ${award.recipientNameFa}",
                 style = MaterialTheme.typography.labelSmall.copy(
@@ -656,6 +778,40 @@ private fun PodiumReturnButton(
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = labelFa,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun PodiumNextGameVoteButton(
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = Color(0xFF342619),
+            contentColor = PodiumPalette.GoldRim
+        ),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.HowToVote,
+            contentDescription = null,
+            tint = PodiumPalette.GoldTop,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "رأی بازی بعدی",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

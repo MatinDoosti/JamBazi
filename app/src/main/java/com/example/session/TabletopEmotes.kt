@@ -32,6 +32,9 @@ object TabletopEmotes {
     const val BOT_EMOTE_COOLDOWN_MS: Long = 5_500L
     const val MAX_ACTIVE_EMOTES: Int = 6
 
+    /**
+     * ۷ واکنش پایه و سازگار با نسخه ۱ (برای حفظ سازگاری کامل با آزمون‌ها و گیرنده‌های قدیمی).
+     */
     val ALL: List<TabletopEmoteDefinition> = listOf(
         TabletopEmoteDefinition(id = "fire", emoji = "🔥", phraseFa = "عجب حرکتی!"),
         TabletopEmoteDefinition(id = "cool", emoji = "😎", phraseFa = "بفرما!"),
@@ -42,7 +45,23 @@ object TabletopEmotes {
         TabletopEmoteDefinition(id = "thanks", emoji = "🤝", phraseFa = "دستت درد نکنه!")
     )
 
-    private val byId: Map<String, TabletopEmoteDefinition> = ALL.associateBy { it.id }
+    /**
+     * ۵ واکنش تکمیلی دورهمی نسخه ۱.۱ که همراه با ۷ واکنش پایه، مجموعه ۱۲ واکنش کامل را می‌سازند.
+     */
+    val EXTENDED_PARTY: List<TabletopEmoteDefinition> = listOf(
+        TabletopEmoteDefinition(id = "dame_garm", emoji = "🙌", phraseFa = "دمت گرم!"),
+        TabletopEmoteDefinition(id = "bluff", emoji = "🤨", phraseFa = "دروغ نگو!"),
+        TabletopEmoteDefinition(id = "surrender", emoji = "🏳️", phraseFa = "تسلیم!"),
+        TabletopEmoteDefinition(id = "burned", emoji = "🫠", phraseFa = "وای سوختم!"),
+        TabletopEmoteDefinition(id = "smart", emoji = "🧠", phraseFa = "هوشمندانه!")
+    )
+
+    /**
+     * مجموعه کامل ۱۲ واکنش دورهمی میز (۷ پایه + ۵ تکمیلی).
+     */
+    val ALL_REACTIONS: List<TabletopEmoteDefinition> = ALL + EXTENDED_PARTY
+
+    private val byId: Map<String, TabletopEmoteDefinition> = ALL_REACTIONS.associateBy { it.id }
 
     fun findById(emoteId: String?): TabletopEmoteDefinition? {
         val normalized = emoteId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null

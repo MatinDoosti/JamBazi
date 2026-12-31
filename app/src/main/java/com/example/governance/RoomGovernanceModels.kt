@@ -133,6 +133,51 @@ data class EarlyTerminationVoteState(
         get() = resolution == VoteResolution.OPEN
 }
 
+enum class NextGameVoteResolution {
+    OPEN,
+    PASSED,
+    CANCELLED
+}
+
+/**
+ * رأی‌گیری دموکراتیک بازی بعدی در همان اتاق (بدون قطع اتصال یا اتصال مجدد Raft/SAS).
+ * - ۲ تا ۴ گزینه بازی
+ * - شکست تساوی قطعی با `SHA-256(roomId || voteId || completedMatchCount)`
+ */
+data class NextGameVoteState(
+    val voteId: String,
+    val proposedBy: PlayerId,
+    val candidateGameIds: List<String>,
+    val startedAtLogicalMs: Long,
+    val expiresAtLogicalMs: Long,
+    val eligibleVoters: Set<PlayerId>,
+    val votes: Map<PlayerId, String>,
+    val resolution: NextGameVoteResolution = NextGameVoteResolution.OPEN,
+    val winningGameId: String? = null
+) {
+    val isOpen: Boolean
+        get() = resolution == NextGameVoteResolution.OPEN
+
+    val undecidedCount: Int
+        get() = eligibleVoters.count { it !in votes }
+
+    val allVoted: Boolean
+        get() = eligibleVoters.isNotEmpty() && undecidedCount == 0
+
+    fun tallies(): Map<String, Int> {
+        val counts = LinkedHashMap<String, Int>(candidateGameIds.size)
+        for (gameId in candidateGameIds) {
+            counts[gameId] = 0
+        }
+        for ((voter, choice) in votes) {
+            if (voter in eligibleVoters && choice in counts) {
+                counts[choice] = (counts[choice] ?: 0) + 1
+            }
+        }
+        return counts
+    }
+}
+
 /**
  * وضعیت کامل و غیرقابل‌تغییر حاکمیت اتاق که صرفاً از روی مدخل‌های تعهدشده لاگ Raft ساخته می‌شود.
  * توجه: [humanHostPlayerId] کاملاً از رهبر فنی Raft جدا است و رهبر فنی در این وضعیت ذخیره نمی‌شود.
@@ -150,7 +195,9 @@ data class RoomState(
     val activeVote: EarlyTerminationVoteState? = null,
     val lastCompletedVote: EarlyTerminationVoteState? = null,
     val nextEarlyTerminationAllowedAtMs: Long = Long.MIN_VALUE,
-    val completedMatchCount: Int = 0
+    val completedMatchCount: Int = 0,
+    val activeNextGameVote: NextGameVoteState? = null,
+    val lastCompletedNextGameVote: NextGameVoteState? = null
 ) {
     val activeParticipants: List<RoomParticipant>
         get() = participants.values
@@ -181,4 +228,7 @@ object RoomGovernanceConstants {
     const val MAX_ROOM_PLAYERS: Int = 12
     const val EARLY_TERMINATION_VOTE_DURATION_MS: Long = 20_000L
     const val EARLY_TERMINATION_COOLDOWN_MS: Long = 30_000L
+    const val NEXT_GAME_VOTE_DURATION_MS: Long = 30_000L
+    const val MIN_NEXT_GAME_CANDIDATES: Int = 2
+    const val MAX_NEXT_GAME_CANDIDATES: Int = 4
 }

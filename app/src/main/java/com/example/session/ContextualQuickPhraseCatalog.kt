@@ -60,7 +60,9 @@ object ContextualQuickPhraseCatalog {
         ContextualQuickPhrase("card_surprise", "😎", "این یکی رو نمی‌بینی"),
         ContextualQuickPhrase("card_move", "🔥", "ایول عجب حرکتی!"),
         ContextualQuickPhrase("card_luck", "😅", "شانس آوردی!"),
-        ContextualQuickPhrase("card_gg", "👏", "دست خوش")
+        ContextualQuickPhrase("card_gg", "👏", "دست خوش"),
+        ContextualQuickPhrase("card_kot", "👑", "حاکمِ میز کیه؟"),
+        ContextualQuickPhrase("card_rematch", "🔁", "یک دست دیگه!")
     )
 
     val BOARD_PHRASES: List<ContextualQuickPhrase> = listOf(
@@ -69,7 +71,9 @@ object ContextualQuickPhraseCatalog {
         ContextualQuickPhrase("board_hit", "🔥", "چه ضربه‌ای!"),
         ContextualQuickPhrase("board_mine", "🏠", "این خونه مال منه!"),
         ContextualQuickPhrase("board_close", "😅", "نزدیک بود!"),
-        ContextualQuickPhrase("board_gg", "👏", "خوب بازی کردی")
+        ContextualQuickPhrase("board_gg", "👏", "خوب بازی کردی"),
+        ContextualQuickPhrase("board_check", "♟️", "حواست به کیش باشه!"),
+        ContextualQuickPhrase("board_rematch", "🔁", "یک دست دیگه!")
     )
 
     val SOCIAL_PHRASES: List<ContextualQuickPhrase> = listOf(
@@ -78,7 +82,9 @@ object ContextualQuickPhraseCatalog {
         ContextualQuickPhrase("social_innocent", "😇", "من شهروندم!"),
         ContextualQuickPhrase("social_clue", "💡", "سرنخ عالی بود!"),
         ContextualQuickPhrase("social_careful", "🎯", "حواستون باشه!"),
-        ContextualQuickPhrase("social_shock", "😮", "غافلگیر شدم!")
+        ContextualQuickPhrase("social_shock", "😮", "غافلگیر شدم!"),
+        ContextualQuickPhrase("social_caught", "🚨", "مچت رو گرفتم!"),
+        ContextualQuickPhrase("social_rematch", "🔁", "یک دست دیگه!")
     )
 
     val PARTY_PHRASES: List<ContextualQuickPhrase> = listOf(
@@ -87,7 +93,9 @@ object ContextualQuickPhraseCatalog {
         ContextualQuickPhrase("party_object", "✋", "اعتراض دارم!"),
         ContextualQuickPhrase("party_fun", "😂", "عالی بود"),
         ContextualQuickPhrase("party_close", "😅", "نزدیک بود!"),
-        ContextualQuickPhrase("party_bravo", "👏", "آفرین")
+        ContextualQuickPhrase("party_bravo", "👏", "آفرین"),
+        ContextualQuickPhrase("party_exact", "🎯", "چه حدس دقیقی!"),
+        ContextualQuickPhrase("party_rematch", "🔁", "یک دست دیگه!")
     )
 
     fun familyForGame(gameId: String): GameBanterFamily = when (gameId) {

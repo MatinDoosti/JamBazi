@@ -87,18 +87,40 @@ sealed interface RoomGovernanceCommand {
     data class CompleteMatch(
         val gameId: String
     ) : RoomGovernanceCommand
+
+    data class ProposeNextGameVote(
+        val proposerId: PlayerId,
+        val voteId: String,
+        val candidateGameIds: List<String>,
+        val nowLogicalMs: Long
+    ) : RoomGovernanceCommand
+
+    data class CastNextGameVote(
+        val voterId: PlayerId,
+        val voteId: String,
+        val selectedGameId: String,
+        val nowLogicalMs: Long
+    ) : RoomGovernanceCommand
+
+    data class ResolveNextGameVote(
+        val voteId: String,
+        val nowLogicalMs: Long
+    ) : RoomGovernanceCommand
 }
 
 /**
  * کدگذار/رمزگشای باینری صریح و قطعی برای فرمان‌های حاکمیت اتاق داخل [VersionedPayloadEnvelope].
  *
  * قالب باینری (Big-Endian):
- * `[4B MAGIC='JBG1'][4B version=1][1B opcode][command fields...]`
+ * `[4B MAGIC='JBG1'][4B version=1|2][1B opcode][command fields...]`
  * بدون هرگونه سریال‌سازی دلخواه Java/Kotlin.
+ * نسخه ۲ کاملاً با فریم‌های نسخه ۱ (کدهای ۱ تا ۱۴) سازگار است.
  */
 object RoomGovernanceCodec {
     private const val MAGIC: Int = 0x4A424731 // "JBG1"
-    const val SCHEMA_VERSION: Int = 1
+    const val LEGACY_SCHEMA_VERSION: Int = 1
+    const val SCHEMA_VERSION: Int = 2
+    private val SUPPORTED_SCHEMA_VERSIONS: Set<Int> = setOf(LEGACY_SCHEMA_VERSION, SCHEMA_VERSION)
 
     private const val OP_CREATE_ROOM: Byte = 1
     private const val OP_JOIN_ROOM: Byte = 2
@@ -114,6 +136,9 @@ object RoomGovernanceCodec {
     private const val OP_CAST_EARLY_TERMINATION_VOTE: Byte = 12
     private const val OP_RESOLVE_EARLY_TERMINATION_TIMEOUT: Byte = 13
     private const val OP_COMPLETE_MATCH: Byte = 14
+    private const val OP_PROPOSE_NEXT_GAME_VOTE: Byte = 15
+    private const val OP_CAST_NEXT_GAME_VOTE: Byte = 16
+    private const val OP_RESOLVE_NEXT_GAME_VOTE: Byte = 17
     private const val MAX_CUSTOM_OPTIONS: Int = 128
 
     fun encodeToEnvelope(command: RoomGovernanceCommand): VersionedPayloadEnvelope {
@@ -130,7 +155,7 @@ object RoomGovernanceCodec {
                 "Unexpected governance envelope contentType: ${envelope.contentType}"
             )
         }
-        if (envelope.schemaVersion != SCHEMA_VERSION) {
+        if (envelope.schemaVersion !in SUPPORTED_SCHEMA_VERSIONS) {
             throw PayloadEnvelopeCodecException(
                 "Unsupported governance envelope schemaVersion: ${envelope.schemaVersion}"
             )
@@ -219,6 +244,34 @@ object RoomGovernanceCodec {
                 out.writeByte(OP_COMPLETE_MATCH)
                 out.writeString(command.gameId)
             }
+            is RoomGovernanceCommand.ProposeNextGameVote -> {
+                val count = command.candidateGameIds.size
+                require(
+                    count in RoomGovernanceConstants.MIN_NEXT_GAME_CANDIDATES..RoomGovernanceConstants.MAX_NEXT_GAME_CANDIDATES
+                ) {
+                    "candidateGameIds must have ${RoomGovernanceConstants.MIN_NEXT_GAME_CANDIDATES}..${RoomGovernanceConstants.MAX_NEXT_GAME_CANDIDATES} items, got $count"
+                }
+                out.writeByte(OP_PROPOSE_NEXT_GAME_VOTE)
+                out.writeString(command.proposerId.value)
+                out.writeString(command.voteId)
+                out.writeInt(count)
+                for (gameId in command.candidateGameIds) {
+                    out.writeString(gameId)
+                }
+                out.writeLong(command.nowLogicalMs)
+            }
+            is RoomGovernanceCommand.CastNextGameVote -> {
+                out.writeByte(OP_CAST_NEXT_GAME_VOTE)
+                out.writeString(command.voterId.value)
+                out.writeString(command.voteId)
+                out.writeString(command.selectedGameId)
+                out.writeLong(command.nowLogicalMs)
+            }
+            is RoomGovernanceCommand.ResolveNextGameVote -> {
+                out.writeByte(OP_RESOLVE_NEXT_GAME_VOTE)
+                out.writeString(command.voteId)
+                out.writeLong(command.nowLogicalMs)
+            }
         }
         return out.toByteArray()
     }
@@ -233,7 +286,7 @@ object RoomGovernanceCodec {
             throw PayloadEnvelopeCodecException("Invalid governance payload magic: 0x${magic.toString(16)}")
         }
         val version = reader.readInt()
-        if (version != SCHEMA_VERSION) {
+        if (version !in SUPPORTED_SCHEMA_VERSIONS) {
             throw PayloadEnvelopeCodecException("Unsupported governance payload version: $version")
         }
         val opcode = reader.readByte()
@@ -313,6 +366,48 @@ object RoomGovernanceCodec {
             OP_COMPLETE_MATCH -> RoomGovernanceCommand.CompleteMatch(
                 gameId = reader.readString()
             )
+            OP_PROPOSE_NEXT_GAME_VOTE -> {
+                if (version < SCHEMA_VERSION) {
+                    throw PayloadEnvelopeCodecException("Opcode $OP_PROPOSE_NEXT_GAME_VOTE requires schema version >= $SCHEMA_VERSION")
+                }
+                val proposerId = PlayerId(reader.readString())
+                val voteId = reader.readString()
+                val candidateCount = reader.readInt()
+                if (candidateCount !in RoomGovernanceConstants.MIN_NEXT_GAME_CANDIDATES..RoomGovernanceConstants.MAX_NEXT_GAME_CANDIDATES) {
+                    throw PayloadEnvelopeCodecException("Invalid next-game vote candidate count: $candidateCount")
+                }
+                val candidates = ArrayList<String>(candidateCount)
+                repeat(candidateCount) {
+                    candidates += reader.readString()
+                }
+                val nowLogicalMs = reader.readLong()
+                RoomGovernanceCommand.ProposeNextGameVote(
+                    proposerId = proposerId,
+                    voteId = voteId,
+                    candidateGameIds = candidates,
+                    nowLogicalMs = nowLogicalMs
+                )
+            }
+            OP_CAST_NEXT_GAME_VOTE -> {
+                if (version < SCHEMA_VERSION) {
+                    throw PayloadEnvelopeCodecException("Opcode $OP_CAST_NEXT_GAME_VOTE requires schema version >= $SCHEMA_VERSION")
+                }
+                RoomGovernanceCommand.CastNextGameVote(
+                    voterId = PlayerId(reader.readString()),
+                    voteId = reader.readString(),
+                    selectedGameId = reader.readString(),
+                    nowLogicalMs = reader.readLong()
+                )
+            }
+            OP_RESOLVE_NEXT_GAME_VOTE -> {
+                if (version < SCHEMA_VERSION) {
+                    throw PayloadEnvelopeCodecException("Opcode $OP_RESOLVE_NEXT_GAME_VOTE requires schema version >= $SCHEMA_VERSION")
+                }
+                RoomGovernanceCommand.ResolveNextGameVote(
+                    voteId = reader.readString(),
+                    nowLogicalMs = reader.readLong()
+                )
+            }
             else -> throw PayloadEnvelopeCodecException("Unknown governance command opcode: $opcode")
         }
         if (reader.hasRemaining()) {

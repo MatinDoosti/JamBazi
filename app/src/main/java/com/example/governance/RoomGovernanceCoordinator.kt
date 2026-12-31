@@ -276,6 +276,56 @@ class RoomGovernanceCoordinator(
         command = RoomGovernanceCommand.CompleteMatch(gameId = gameId)
     )
 
+    fun proposeNextGameVote(
+        actionId: ActionId,
+        proposerId: PlayerId,
+        voteId: String,
+        candidateGameIds: List<String>,
+        nowLogicalMs: Long,
+        originPeerId: String? = null
+    ): ProposalResult = proposeGovernanceCommand(
+        actionId = actionId,
+        command = RoomGovernanceCommand.ProposeNextGameVote(
+            proposerId = proposerId,
+            voteId = voteId,
+            candidateGameIds = candidateGameIds,
+            nowLogicalMs = nowLogicalMs
+        ),
+        originPeerId = originPeerId
+    )
+
+    fun castNextGameVote(
+        actionId: ActionId,
+        voterId: PlayerId,
+        voteId: String,
+        selectedGameId: String,
+        nowLogicalMs: Long,
+        originPeerId: String? = null
+    ): ProposalResult = proposeGovernanceCommand(
+        actionId = actionId,
+        command = RoomGovernanceCommand.CastNextGameVote(
+            voterId = voterId,
+            voteId = voteId,
+            selectedGameId = selectedGameId,
+            nowLogicalMs = nowLogicalMs
+        ),
+        originPeerId = originPeerId
+    )
+
+    fun resolveNextGameVote(
+        actionId: ActionId,
+        voteId: String,
+        nowLogicalMs: Long,
+        originPeerId: String? = null
+    ): ProposalResult = proposeGovernanceCommand(
+        actionId = actionId,
+        command = RoomGovernanceCommand.ResolveNextGameVote(
+            voteId = voteId,
+            nowLogicalMs = nowLogicalMs
+        ),
+        originPeerId = originPeerId
+    )
+
     /**
      * خروج باوقار یک بازیکن و در صورت رهبر فنی بودن گره خروجی، آغاز انتقال رهبری (§3.10)
      * به رأی‌دهنده واجد شرایط بعدی.

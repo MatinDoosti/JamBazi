@@ -5,6 +5,9 @@ import com.example.raft.model.ActionId
 import com.example.raft.model.RaftLogEntry
 import com.example.raft.model.RaftLogEntryType
 import com.example.raft.model.VersionedPayloadEnvelope
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
 
 /**
  * ماشین وضعیت قطعی و خالص حاکمیت اتاق که صرفاً از روی مدخل‌های تعهدشده لاگ Raft اجرا می‌شود.
@@ -104,6 +107,9 @@ class RoomGovernanceStateMachine(
             is RoomGovernanceCommand.CastEarlyTerminationVote -> handleCastEarlyTerminationVote(current, command, consensusLogicalMs, originPeerId)
             is RoomGovernanceCommand.ResolveEarlyTerminationTimeout -> handleResolveEarlyTerminationTimeout(current, command, consensusLogicalMs, originPeerId)
             is RoomGovernanceCommand.CompleteMatch -> handleCompleteMatch(current, command)
+            is RoomGovernanceCommand.ProposeNextGameVote -> handleProposeNextGameVote(current, command, consensusLogicalMs, originPeerId)
+            is RoomGovernanceCommand.CastNextGameVote -> handleCastNextGameVote(current, command, consensusLogicalMs, originPeerId)
+            is RoomGovernanceCommand.ResolveNextGameVote -> handleResolveNextGameVote(current, command, consensusLogicalMs, originPeerId)
         }
     }
 
@@ -165,6 +171,17 @@ class RoomGovernanceStateMachine(
         is RoomGovernanceCommand.CompleteMatch ->
             if (current.participants.values.any { it.occupiesSeat && matchesOrigin(it, originPeerId) }) null
             else "ORIGIN_NOT_SEATED_PARTICIPANT"
+        is RoomGovernanceCommand.ProposeNextGameVote -> {
+            val proposer = current.participants[command.proposerId]
+            if (proposer != null && !matchesOrigin(proposer, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.CastNextGameVote -> {
+            val voter = current.participants[command.voterId]
+            if (voter != null && !matchesOrigin(voter, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.ResolveNextGameVote ->
+            if (current.activeParticipants.any { matchesOrigin(it, originPeerId) }) null
+            else "ORIGIN_NOT_ACTIVE_PARTICIPANT"
     }
 
     private fun saturatingAdd(a: Long, b: Long): Long {
@@ -508,7 +525,8 @@ class RoomGovernanceStateMachine(
             phase = RoomPhase.IN_MATCH,
             participants = clearedReady,
             readyLockState = ReadyLockState.UNLOCKED,
-            activeVote = null
+            activeVote = null,
+            activeNextGameVote = null
         )
         return next to GovernanceTransitionOutcome.Applied("MATCH_STARTED")
     }
@@ -688,6 +706,188 @@ class RoomGovernanceStateMachine(
         return next to GovernanceTransitionOutcome.Applied("MATCH_COMPLETED:${cmd.gameId}")
     }
 
+    private fun handleProposeNextGameVote(
+        current: RoomState,
+        cmd: RoomGovernanceCommand.ProposeNextGameVote,
+        consensusLogicalMs: Long,
+        originPeerId: String?
+    ): Pair<RoomState, GovernanceTransitionOutcome> {
+        if (current.phase != RoomPhase.LOBBY) {
+            return current to GovernanceTransitionOutcome.Rejected("NEXT_GAME_VOTE_ONLY_IN_LOBBY")
+        }
+        if (current.settings == null || current.roomId == null) {
+            return current to GovernanceTransitionOutcome.Rejected("MISSING_SETTINGS")
+        }
+        if (cmd.voteId.isBlank()) {
+            return current to GovernanceTransitionOutcome.Rejected("BLANK_VOTE_ID")
+        }
+        val cleanedCandidates = cmd.candidateGameIds.map { it.trim() }
+        if (cleanedCandidates.any { it.isBlank() } ||
+            cleanedCandidates.toSet().size != cleanedCandidates.size ||
+            cleanedCandidates.size !in RoomGovernanceConstants.MIN_NEXT_GAME_CANDIDATES..RoomGovernanceConstants.MAX_NEXT_GAME_CANDIDATES
+        ) {
+            return current to GovernanceTransitionOutcome.Rejected("INVALID_NEXT_GAME_CANDIDATES")
+        }
+        val proposer = current.participants[cmd.proposerId]
+        if (proposer == null || !proposer.isActive) {
+            return current to GovernanceTransitionOutcome.Rejected("PROPOSER_NOT_ACTIVE")
+        }
+        val nowMs = if (originPeerId != null && consensusLogicalMs > 0L) consensusLogicalMs else cmd.nowLogicalMs.coerceAtLeast(0L)
+        val existing = current.activeNextGameVote
+        if (existing != null && existing.isOpen && nowMs < existing.expiresAtLogicalMs) {
+            return current to GovernanceTransitionOutcome.Rejected("NEXT_GAME_VOTE_ALREADY_OPEN")
+        }
+        val electorate = current.activeParticipants.map { it.playerId }.toSet()
+        if (electorate.isEmpty()) {
+            return current to GovernanceTransitionOutcome.Rejected("EMPTY_ELECTORATE")
+        }
+        val newVote = NextGameVoteState(
+            voteId = cmd.voteId,
+            proposedBy = cmd.proposerId,
+            candidateGameIds = cleanedCandidates,
+            startedAtLogicalMs = nowMs,
+            expiresAtLogicalMs = saturatingAdd(nowMs, RoomGovernanceConstants.NEXT_GAME_VOTE_DURATION_MS),
+            eligibleVoters = electorate,
+            votes = emptyMap(),
+            resolution = NextGameVoteResolution.OPEN
+        )
+        val next = current.copy(activeNextGameVote = newVote)
+        return next to GovernanceTransitionOutcome.Applied("NEXT_GAME_VOTE_PROPOSED:${cmd.voteId}")
+    }
+
+    private fun handleCastNextGameVote(
+        current: RoomState,
+        cmd: RoomGovernanceCommand.CastNextGameVote,
+        consensusLogicalMs: Long,
+        originPeerId: String?
+    ): Pair<RoomState, GovernanceTransitionOutcome> {
+        if (current.phase != RoomPhase.LOBBY) {
+            return current to GovernanceTransitionOutcome.Rejected("NEXT_GAME_VOTE_ONLY_IN_LOBBY")
+        }
+        val vote = current.activeNextGameVote
+        if (vote == null || !vote.isOpen || vote.voteId != cmd.voteId) {
+            return current to GovernanceTransitionOutcome.Rejected("NO_MATCHING_OPEN_NEXT_GAME_VOTE")
+        }
+        val nowMs = if (originPeerId != null && consensusLogicalMs > 0L) consensusLogicalMs else cmd.nowLogicalMs.coerceAtLeast(0L)
+        if (nowMs >= vote.expiresAtLogicalMs) {
+            val (resolvedState, _) = finalizeNextGameVote(current, vote, "NEXT_GAME_VOTE_EXPIRED")
+            return resolvedState to GovernanceTransitionOutcome.Rejected("NEXT_GAME_VOTE_EXPIRED")
+        }
+        if (cmd.voterId !in vote.eligibleVoters) {
+            return current to GovernanceTransitionOutcome.Rejected("VOTER_NOT_IN_ELECTORATE")
+        }
+        if (cmd.selectedGameId !in vote.candidateGameIds) {
+            return current to GovernanceTransitionOutcome.Rejected("INVALID_SELECTED_GAME")
+        }
+        if (cmd.voterId in vote.votes) {
+            return current to GovernanceTransitionOutcome.Rejected("DUPLICATE_PLAYER_VOTE")
+        }
+        val updatedVotes = LinkedHashMap(vote.votes)
+        updatedVotes[cmd.voterId] = cmd.selectedGameId
+        val updatedVote = vote.copy(votes = updatedVotes)
+        return if (updatedVote.allVoted) {
+            finalizeNextGameVote(
+                current = current,
+                vote = updatedVote,
+                summaryPrefix = "NEXT_GAME_VOTE_CAST:${cmd.voterId.value}=${cmd.selectedGameId}"
+            )
+        } else {
+            val next = current.copy(activeNextGameVote = updatedVote)
+            next to GovernanceTransitionOutcome.Applied(
+                "NEXT_GAME_VOTE_CAST:${cmd.voterId.value}=${cmd.selectedGameId}"
+            )
+        }
+    }
+
+    private fun handleResolveNextGameVote(
+        current: RoomState,
+        cmd: RoomGovernanceCommand.ResolveNextGameVote,
+        consensusLogicalMs: Long,
+        originPeerId: String?
+    ): Pair<RoomState, GovernanceTransitionOutcome> {
+        if (current.phase != RoomPhase.LOBBY) {
+            return current to GovernanceTransitionOutcome.Rejected("NEXT_GAME_VOTE_ONLY_IN_LOBBY")
+        }
+        val vote = current.activeNextGameVote
+        if (vote == null || !vote.isOpen || vote.voteId != cmd.voteId) {
+            return current to GovernanceTransitionOutcome.Rejected("NO_MATCHING_OPEN_NEXT_GAME_VOTE")
+        }
+        val nowMs = if (originPeerId != null && consensusLogicalMs > 0L) consensusLogicalMs else cmd.nowLogicalMs.coerceAtLeast(0L)
+        if (!vote.allVoted && nowMs < vote.expiresAtLogicalMs) {
+            return current to GovernanceTransitionOutcome.Rejected("NEXT_GAME_VOTE_NOT_READY_TO_RESOLVE")
+        }
+        return finalizeNextGameVote(current, vote, "NEXT_GAME_VOTE_RESOLVED:${cmd.voteId}")
+    }
+
+    private fun finalizeNextGameVote(
+        current: RoomState,
+        vote: NextGameVoteState,
+        summaryPrefix: String
+    ): Pair<RoomState, GovernanceTransitionOutcome> {
+        val roomIdValue = current.roomId?.value ?: ""
+        val winnerGameId = pickDeterministicNextGameWinner(
+            roomId = roomIdValue,
+            voteId = vote.voteId,
+            completedMatchCount = current.completedMatchCount,
+            vote = vote
+        )
+        val completedVote = vote.copy(
+            resolution = NextGameVoteResolution.PASSED,
+            winningGameId = winnerGameId
+        )
+        val baseSettings = current.settings
+            ?: return current.copy(
+                activeNextGameVote = null,
+                lastCompletedNextGameVote = completedVote.copy(
+                    resolution = NextGameVoteResolution.CANCELLED,
+                    winningGameId = null
+                )
+            ) to GovernanceTransitionOutcome.Rejected("MISSING_SETTINGS")
+
+        val resetParticipants = LinkedHashMap<PlayerId, RoomParticipant>()
+        for ((pid, p) in current.participants) {
+            resetParticipants[pid] = p.copy(isReady = false)
+        }
+        val nextSettings = baseSettings.copy(selectedGameId = winnerGameId)
+        val next = current.copy(
+            settings = nextSettings,
+            participants = resetParticipants,
+            readyLockState = ReadyLockState.UNLOCKED,
+            settingsVersion = current.settingsVersion + 1L,
+            activeNextGameVote = null,
+            lastCompletedNextGameVote = completedVote
+        )
+        return next to GovernanceTransitionOutcome.Applied("$summaryPrefix:WINNER=$winnerGameId")
+    }
+
+    companion object {
+        /**
+         * انتخاب قطعی برنده رأی‌گیری بازی بعدی:
+         * بیشترین رأی برنده می‌شود و در صورت تساوی (یا بدون رأی) شکست تساوی
+         * با `SHA-256(roomId || voteId || matchCount)` انجام می‌شود.
+         */
+        fun pickDeterministicNextGameWinner(
+            roomId: String,
+            voteId: String,
+            completedMatchCount: Int,
+            vote: NextGameVoteState
+        ): String {
+            val tallies = vote.tallies()
+            val maxVotes = tallies.values.maxOrNull() ?: 0
+            val tied = tallies.entries
+                .filter { it.value == maxVotes }
+                .map { it.key }
+                .sorted()
+            if (tied.size == 1) return tied.first()
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest("$roomId|$voteId|$completedMatchCount".toByteArray(Charsets.UTF_8))
+            val seedValue = ByteBuffer.wrap(digest, 0, 8).order(ByteOrder.BIG_ENDIAN).long
+            val nonNegative = seedValue and Long.MAX_VALUE
+            val index = (nonNegative % tied.size.toLong()).toInt()
+            return tied[index]
+        }
+    }
+
     /**
      * اعمال آثار قطعی خروج/قطع اتصال/اخراج یک بازیکن:
      * 1. باز کردن Ready-Lock در لابی
@@ -720,13 +920,16 @@ class RoomGovernanceStateMachine(
 
         if (remainingActive.isEmpty() && permanentDeparture) {
             val closedVote = current.activeVote?.copy(resolution = VoteResolution.CANCELLED_NO_MATCH)
+            val closedNextGameVote = current.activeNextGameVote?.copy(resolution = NextGameVoteResolution.CANCELLED)
             val next = current.copy(
                 phase = RoomPhase.CLOSED,
                 humanHostPlayerId = null,
                 participants = updatedParticipants,
                 readyLockState = ReadyLockState.UNLOCKED,
                 activeVote = null,
-                lastCompletedVote = closedVote ?: current.lastCompletedVote
+                lastCompletedVote = closedVote ?: current.lastCompletedVote,
+                activeNextGameVote = null,
+                lastCompletedNextGameVote = closedNextGameVote ?: current.lastCompletedNextGameVote
             )
             return next to GovernanceTransitionOutcome.Applied("$summaryPrefix:ROOM_CLOSED")
         }
@@ -758,6 +961,24 @@ class RoomGovernanceStateMachine(
                 baseSummary = summaryPrefix
             )
             intermediate = afterVote
+        }
+
+        val openNextGameVote = intermediate.activeNextGameVote
+        if (openNextGameVote != null && openNextGameVote.isOpen && departedPlayerId in openNextGameVote.eligibleVoters) {
+            val reducedElectorate = openNextGameVote.eligibleVoters - departedPlayerId
+            val reducedVotes = openNextGameVote.votes.filterKeys { it in reducedElectorate }
+            val adjustedNextVote = openNextGameVote.copy(
+                eligibleVoters = reducedElectorate,
+                votes = reducedVotes
+            )
+            intermediate = when {
+                reducedElectorate.isEmpty() -> intermediate.copy(
+                    activeNextGameVote = null,
+                    lastCompletedNextGameVote = adjustedNextVote.copy(resolution = NextGameVoteResolution.CANCELLED)
+                )
+                adjustedNextVote.allVoted -> finalizeNextGameVote(intermediate, adjustedNextVote, summaryPrefix).first
+                else -> intermediate.copy(activeNextGameVote = adjustedNextVote)
+            }
         }
 
         val hostTag = if (current.humanHostPlayerId != intermediate.humanHostPlayerId) {

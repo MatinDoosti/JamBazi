@@ -53,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,10 +130,14 @@ import com.example.game.uno.UnoConstants
 import com.example.game.uno.UnoPhase
 import com.example.game.yogi.YogiConstants
 import com.example.game.yogi.YogiPhase
+import com.example.session.FloatingTabletopEmote
 import com.example.session.MatchAwardResolver
+import com.example.session.TabletopEmotes
 import com.example.ui.chaharbarg.ChaharBargDealingPendingScreen
 import com.example.ui.chaharbarg.ChaharBargGameplayScreen
 import com.example.ui.chaharbarg.ChaharBargResultsScreen
+import com.example.ui.components.LocalTabletopEmotes
+import com.example.ui.components.TabletopEmotesHostState
 import com.example.ui.components.UnifiedPodiumFloatingTrigger
 import com.example.ui.components.UnifiedVictoryPodiumOverlayModal
 import com.example.ui.codenames.CodenamesBoardScreen
@@ -936,6 +941,50 @@ fun PassAndPlayHostScreen(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    var localPnpEmotes by remember(uiState.gameId) {
+                        mutableStateOf<List<FloatingTabletopEmote>>(emptyList())
+                    }
+                    var localPnpEmoteSeq by remember(uiState.gameId) { mutableStateOf(0L) }
+
+                    LaunchedEffect(localPnpEmotes) {
+                        if (localPnpEmotes.isNotEmpty()) {
+                            kotlinx.coroutines.delay(TabletopEmotes.EMOTE_TTL_MS)
+                            val nowMs = android.os.SystemClock.elapsedRealtime()
+                            localPnpEmotes = localPnpEmotes.filter {
+                                nowMs - it.receivedAtMonotonicMs < TabletopEmotes.EMOTE_TTL_MS
+                            }
+                        }
+                    }
+
+                    val pnpEmotesHost = remember(
+                        localPnpEmotes,
+                        uiState.activePlayerId,
+                        uiState.activePlayerName
+                    ) {
+                        TabletopEmotesHostState(
+                            activeEmotes = localPnpEmotes,
+                            onSendEmote = { emoteId ->
+                                val def = TabletopEmotes.findById(emoteId) ?: return@TabletopEmotesHostState
+                                val nowMs = android.os.SystemClock.elapsedRealtime()
+                                val nextSeq = localPnpEmoteSeq + 1L
+                                localPnpEmoteSeq = nextSeq
+                                val senderId = uiState.activePlayerId
+                                val senderName = uiState.activePlayerName.ifBlank { "بازیکن" }
+                                val entry = FloatingTabletopEmote(
+                                    id = "pnp-emote-$nextSeq",
+                                    senderPlayerId = senderId,
+                                    senderDisplayName = senderName,
+                                    emoteId = def.id,
+                                    emoji = def.emoji,
+                                    phraseFa = def.phraseFa,
+                                    receivedAtMonotonicMs = nowMs
+                                )
+                                localPnpEmotes = (localPnpEmotes.filter { it.senderPlayerId != senderId } + entry)
+                                    .takeLast(TabletopEmotes.MAX_ACTIVE_EMOTES)
+                            }
+                        )
+                    }
+
                     val pnpPodiumPayload = remember(uiState.snapshot, uiState.isMatchFinished, uiState.playerNames) {
                         if (uiState.isMatchFinished) {
                             MatchAwardResolver.extractPodiumPayload(uiState.snapshot, uiState.playerNames)
@@ -945,22 +994,24 @@ fun PassAndPlayHostScreen(
                     }
                     var showPnpPodium by remember(uiState.gameId, uiState.isMatchFinished) { mutableStateOf(false) }
 
-                    PassAndPlayGameContent(
-                        uiState = uiState,
-                        controller = controller,
-                        onExitToHome = onExitToHome,
-                        onRequestExit = requestExit,
-                        onSnakesAnimationBusyChanged = { isSnakesAnimating = it },
-                        onTajerAnimationBusyChanged = { isTajerAnimating = it },
-                        isChessBotThinking = isChessBotThinking,
-                        isBattleshipBotThinking = isBattleshipBotThinking,
-                        isFootballBotThinking = isFootballBotThinking,
-                        onFootballAnimationBusyChanged = { isFootballAnimating = it },
-                        onOpenGuide = { isQuickGuideOpen = true },
-                        onOpenQuickSettings = { isQuickSettingsOpen = true },
-                        soundEffectsEnabled = inGamePreferences.soundEffectsEnabled,
-                        onToggleSound = { onSoundEffectsToggled(!inGamePreferences.soundEffectsEnabled) }
-                    )
+                    CompositionLocalProvider(LocalTabletopEmotes provides pnpEmotesHost) {
+                        PassAndPlayGameContent(
+                            uiState = uiState,
+                            controller = controller,
+                            onExitToHome = onExitToHome,
+                            onRequestExit = requestExit,
+                            onSnakesAnimationBusyChanged = { isSnakesAnimating = it },
+                            onTajerAnimationBusyChanged = { isTajerAnimating = it },
+                            isChessBotThinking = isChessBotThinking,
+                            isBattleshipBotThinking = isBattleshipBotThinking,
+                            isFootballBotThinking = isFootballBotThinking,
+                            onFootballAnimationBusyChanged = { isFootballAnimating = it },
+                            onOpenGuide = { isQuickGuideOpen = true },
+                            onOpenQuickSettings = { isQuickSettingsOpen = true },
+                            soundEffectsEnabled = inGamePreferences.soundEffectsEnabled,
+                            onToggleSound = { onSoundEffectsToggled(!inGamePreferences.soundEffectsEnabled) }
+                        )
+                    }
 
                     UnifiedPodiumFloatingTrigger(
                         visible = pnpPodiumPayload != null && !showPnpPodium,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,10 +25,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -88,7 +94,32 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * شیت تعاملی و مرحله‌به‌مرحله «آموزش سریع بازی» برای تمام ۱۲ بازی ثبت‌شده.
+ * نشان ظریف «اولین باره؟» برای بازی‌هایی که کاربر هنوز آموزش سریع آن‌ها را ندیده است.
+ */
+@Composable
+fun FirstTimeGuideBadge(
+    modifier: Modifier = Modifier,
+    textFa: String = "اولین باره؟"
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)),
+        modifier = modifier.testTag("first_time_guide_badge")
+    ) {
+        Text(
+            text = textFa,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+        )
+    }
+}
+
+/**
+ * شیت تعاملی و مرحله‌به‌مرحله «آموزش سریع بازی» به‌صورت کارت‌های ورق‌زدنی (`HorizontalPager`).
  * فقط از انیمیشن‌های محدود استفاده می‌کند (`rememberInfiniteTransition` ممنوع است).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,13 +128,15 @@ fun GameQuickGuideSheet(
     gameId: String,
     onDismiss: () -> Unit,
     onMarkSeen: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isFirstTime: Boolean = false
 ) {
     val guide = remember(gameId) { GameQuickGuideCatalog.guideFor(gameId) } ?: return
     GameQuickGuideSheetContent(
         guide = guide,
         onDismiss = onDismiss,
         onMarkSeen = onMarkSeen,
+        isFirstTime = isFirstTime,
         modifier = modifier
     )
 }
@@ -114,20 +147,42 @@ private fun GameQuickGuideSheetContent(
     guide: GameQuickGuide,
     onDismiss: () -> Unit,
     onMarkSeen: (() -> Unit)?,
+    isFirstTime: Boolean,
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val totalSteps = guide.steps.size.coerceAtLeast(1)
-    var currentStepIndex by remember(guide.gameId) { mutableIntStateOf(0) }
+    val pagerScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { totalSteps }
+    )
     var selectedQuizOption by remember(guide.gameId) { mutableStateOf<Int?>(null) }
-    val safeStepIndex = currentStepIndex.coerceIn(0, totalSteps - 1)
-    val activeStep = guide.steps[safeStepIndex]
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+
+    LaunchedEffect(guide.gameId) {
+        if (pagerState.currentPage != 0) {
+            pagerState.scrollToPage(0)
+        }
+    }
+
+    val safeStepIndex = pagerState.currentPage.coerceIn(0, totalSteps - 1)
     val isLastStep = safeStepIndex == totalSteps - 1
     val progress by animateFloatAsState(
         targetValue = (safeStepIndex + 1).toFloat() / totalSteps.toFloat(),
-        animationSpec = tween(durationMillis = 240),
+        animationSpec = tween(durationMillis = if (animationsEnabled) 220 else 0),
         label = "guide_step_progress"
     )
+    val navigateToStep: (Int) -> Unit = { target ->
+        val clamped = target.coerceIn(0, totalSteps - 1)
+        pagerScope.launch {
+            if (animationsEnabled && !com.example.ui.motion.GamePacingConfig.instantForTests) {
+                pagerState.animateScrollToPage(clamped)
+            } else {
+                pagerState.scrollToPage(clamped)
+            }
+        }
+    }
 
     val completeAndDismiss = {
         onMarkSeen?.invoke()
@@ -209,6 +264,9 @@ private fun GameQuickGuideSheetContent(
                                 )
                             }
                         }
+                        if (isFirstTime) {
+                            FirstTimeGuideBadge()
+                        }
                     }
                 }
                 IconButton(
@@ -257,7 +315,16 @@ private fun GameQuickGuideSheetContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "مرحله ${PersianDigits.format(safeStepIndex + 1)} از ${PersianDigits.format(totalSteps)}",
+                        text = buildString {
+                            append("مرحله ${PersianDigits.format(safeStepIndex + 1)} از ${PersianDigits.format(totalSteps)}")
+                            val stepTagFa = when (safeStepIndex) {
+                                0 -> " • هدف"
+                                1 -> " • نوبت تو"
+                                2 -> " • راز برد"
+                                else -> " • آزمونک ۲ ثانیه‌ای"
+                            }
+                            if (totalSteps in 3..4) append(stepTagFa)
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -279,7 +346,7 @@ private fun GameQuickGuideSheetContent(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(CircleShape)
-                                    .clickable { currentStepIndex = index }
+                                    .clickable { navigateToStep(index) }
                                     .testTag("guide_step_pill_$index"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -304,7 +371,7 @@ private fun GameQuickGuideSheetContent(
                 )
             }
 
-            // بدنه پیمایشی مرحله + آزمونک پایانی
+            // کاروسل ورق‌زدنی (HorizontalPager) مراحل + آزمونک پایانی
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -312,13 +379,17 @@ private fun GameQuickGuideSheetContent(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                AnimatedContent(
-                    targetState = activeStep,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                    label = "guide_step_content"
-                ) { step ->
+                HorizontalPager(
+                    state = pagerState,
+                    key = { index -> "${guide.gameId}_step_$index" },
+                    pageSpacing = 12.dp,
+                    contentPadding = PaddingValues(horizontal = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("guide_horizontal_pager")
+                ) { pageIndex ->
                     GuideStepBodyCard(
-                        step = step,
+                        step = guide.steps[pageIndex],
                         gameId = guide.gameId
                     )
                 }
@@ -381,7 +452,7 @@ private fun GameQuickGuideSheetContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
-                    onClick = { if (safeStepIndex > 0) currentStepIndex = safeStepIndex - 1 },
+                    onClick = { if (safeStepIndex > 0) navigateToStep(safeStepIndex - 1) },
                     enabled = safeStepIndex > 0,
                     modifier = Modifier
                         .weight(1f)
@@ -419,7 +490,7 @@ private fun GameQuickGuideSheetContent(
                     }
                 } else {
                     Button(
-                        onClick = { currentStepIndex = safeStepIndex + 1 },
+                        onClick = { navigateToStep(safeStepIndex + 1) },
                         modifier = Modifier
                             .weight(1.3f)
                             .heightIn(min = 48.dp)

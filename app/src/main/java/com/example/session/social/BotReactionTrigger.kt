@@ -12,6 +12,7 @@ import kotlin.math.abs
 enum class BotReactionMilestone {
     TURN_PROGRESS,
     BIG_SCORE_JUMP,
+    DRAMATIC_EVENT,
     MATCH_WON_BY_BOT,
     MATCH_LOST_BY_BOT
 }
@@ -67,6 +68,10 @@ class BotReactionTrigger(
         val (emoji, phrase) = when (milestone) {
             BotReactionMilestone.MATCH_WON_BY_BOT -> "😎" to "دست خوش، برد خوبی بود!"
             BotReactionMilestone.MATCH_LOST_BY_BOT -> "👏" to "آفرین! عالی بازی کردی"
+            BotReactionMilestone.DRAMATIC_EVENT -> {
+                val chosen = phrases[abs((turnOrMoveCount * 17) + botPlayerId.value.hashCode() + 3) % phrases.size]
+                chosen.emoji to chosen.textFa
+            }
             BotReactionMilestone.BIG_SCORE_JUMP -> {
                 val chosen = phrases[abs((turnOrMoveCount * 31) + botPlayerId.value.hashCode()) % phrases.size]
                 chosen.emoji to chosen.textFa

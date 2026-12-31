@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +37,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -108,6 +112,31 @@ fun BoxScope.UnifiedPodiumFloatingTrigger(
 }
 
 /**
+ * وضعیت نمایش خودکار سکوی قهرمانی پس از پایان مسابقه با مکث ۹۰۰ میلی‌ثانیه‌ای
+ * برای تماشای لحظه پایانی میز. در حالت تست (`GamePacingConfig.instantForTests`)
+ * به‌صورت خودکار باز نمی‌شود تا کنترل‌های صفحه نتایج مسدود نشوند.
+ */
+@Composable
+fun rememberAutoPresentedPodiumState(
+    matchKey: Any?,
+    isMatchFinished: Boolean,
+    savorHoldMs: Long = 900L
+): Pair<Boolean, (Boolean) -> Unit> {
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
+    var showModal by remember(matchKey, isMatchFinished) { mutableStateOf(false) }
+    var autoPresentedOnce by remember(matchKey, isMatchFinished) { mutableStateOf(false) }
+
+    LaunchedEffect(matchKey, isMatchFinished, animationsEnabled) {
+        if (isMatchFinished && animationsEnabled && !autoPresentedOnce) {
+            delay(savorHoldMs)
+            autoPresentedOnce = true
+            showModal = true
+        }
+    }
+    return showModal to { value -> showModal = value }
+}
+
+/**
  * پوشش مودال با پس‌زمینه مستقل (sibling scrim) برای نمایش سکوی قهرمانی یکپارچه.
  */
 @Composable
@@ -118,6 +147,7 @@ fun UnifiedVictoryPodiumOverlayModal(
     onReturnToLobby: (() -> Unit)?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenNextGameVote: (() -> Unit)? = null,
     extraFooterContent: (@Composable () -> Unit)? = null
 ) {
     Box(
@@ -152,8 +182,39 @@ fun UnifiedVictoryPodiumOverlayModal(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Surface(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xE8241A10),
+                    border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .testTag("unified_podium_peek_table_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Visibility,
+                            contentDescription = null,
+                            tint = SaffronGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "مشاهده میز نهایی",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFFF8E8),
+                            maxLines = 1
+                        )
+                    }
+                }
+
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color(0xE8241A10),
@@ -183,6 +244,12 @@ fun UnifiedVictoryPodiumOverlayModal(
                     }
                 },
                 onReturnToLobby = onReturnToLobby?.let { cb ->
+                    {
+                        onDismiss()
+                        cb()
+                    }
+                },
+                onOpenNextGameVote = onOpenNextGameVote?.let { cb ->
                     {
                         onDismiss()
                         cb()

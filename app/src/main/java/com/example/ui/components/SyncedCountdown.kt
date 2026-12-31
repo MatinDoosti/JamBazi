@@ -1,19 +1,41 @@
 package com.example.ui.components
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.GamePacingConfig
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.theme.SaffronGold
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
@@ -216,4 +238,106 @@ fun SyncedCountdownProgressBar(
         strokeCap = StrokeCap.Round,
         modifier = modifier.fillMaxWidth()
     )
+}
+
+/**
+ * شمارش معکوس هماهنگ ۳-۲-۱ با حلقه برنجی، صدای تیک و ویبره سبک پیش از آغاز مسابقه.
+ * در حالت تست یا غیرفعال بودن انیمیشن‌ها بدون تأخیر مستقیماً [onFinished] را صدا می‌زند.
+ */
+@Composable
+fun BrassLaunchCountdownOverlay(
+    visible: Boolean,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    startFrom: Int = 3
+) {
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
+    val haptics = rememberTabletopHaptics()
+    var currentNumber by remember(visible, startFrom) { mutableIntStateOf(startFrom.coerceAtLeast(1)) }
+    val popScale = remember(visible) { Animatable(0.55f) }
+
+    LaunchedEffect(visible, animationsEnabled, startFrom) {
+        if (!visible) return@LaunchedEffect
+        if (!animationsEnabled) {
+            onFinished()
+            return@LaunchedEffect
+        }
+        val steps = startFrom.coerceAtLeast(1)
+        for (n in steps downTo 1) {
+            currentNumber = n
+            if (n == 1) {
+                GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_URGENT)
+                haptics.accentPulse()
+            } else {
+                GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_SOFT)
+                haptics.lightTap()
+            }
+            popScale.snapTo(0.45f)
+            popScale.animateTo(
+                1.08f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+            popScale.animateTo(
+                0.96f,
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+            )
+            delay(520L)
+        }
+        onFinished()
+    }
+
+    AnimatedVisibility(
+        visible = visible && animationsEnabled,
+        enter = fadeIn(tween(150)),
+        exit = fadeOut(tween(150)),
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(90f)
+            .testTag("brass_launch_countdown_overlay")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xB80E0A06)),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0xEE23180F),
+                border = BorderStroke(3.dp, SaffronGold),
+                shadowElevation = 16.dp,
+                modifier = Modifier
+                    .size(152.dp)
+                    .graphicsLayer {
+                        scaleX = popScale.value
+                        scaleY = popScale.value
+                    }
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = PersianDigits.format(currentNumber),
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = 64.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFFFFF3C4)
+                    )
+                    Text(
+                        text = "آماده شروع...",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SaffronGold
+                    )
+                }
+            }
+        }
+    }
 }

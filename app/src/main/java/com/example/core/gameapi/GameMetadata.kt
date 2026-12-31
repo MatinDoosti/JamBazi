@@ -104,6 +104,25 @@ data class GameSettingSpec(
 )
 
 /**
+ * سه سطح استاندارد پیش‌تنظیم‌های آماده میز در تمام بازی‌ها.
+ */
+enum class GamePresetTier(val labelFa: String) {
+    QUICK("سریع"),
+    CLASSIC("کلاسیک"),
+    PRO("حرفه‌ای")
+}
+
+/**
+ * پیش‌تنظیم آماده و داخلی برای راه‌اندازی تک‌لمسی اتاق با راهنمای تک‌خطی فارسی.
+ */
+data class BuiltInGamePreset(
+    val tier: GamePresetTier,
+    val labelFa: String = tier.labelFa,
+    val hintFa: String,
+    val configOverrides: Map<String, String> = emptyMap()
+)
+
+/**
  * فراداده کامل و خودتوصیف هر پلاگین بازی.
  */
 data class GameMetadata(
@@ -119,5 +138,6 @@ data class GameMetadata(
     val guide: GameGuideFa,
     val settingSpecs: List<GameSettingSpec>,
     val capabilities: Set<PluginCapability> = emptySet(),
-    val releaseStatus: PluginReleaseStatus = PluginReleaseStatus.PRODUCTION_READY
+    val releaseStatus: PluginReleaseStatus = PluginReleaseStatus.PRODUCTION_READY,
+    val builtInPresets: List<BuiltInGamePreset> = emptyList()
 )

@@ -166,6 +166,7 @@ import com.example.ui.components.AppShellSalonMood
 import com.example.ui.components.AppShellSalonPalette
 import com.example.ui.components.AppShellSiblingModalOverlay
 import com.example.ui.components.AppShellTabletopSurface
+import com.example.ui.components.BrassLaunchCountdownOverlay
 import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RoomInviteQrDialog
@@ -211,6 +212,7 @@ fun RoomLobbyScreen(
     var showLeaveConfirm by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
     var showQuickGuideDialog by remember { mutableStateOf(false) }
+    var showLaunchCountdown by remember { mutableStateOf(false) }
     var lobbyCategoryFilter by remember { mutableStateOf("all") }
     val verifiedPeerIds = remember(snapshot.verifiedPeers) {
         snapshot.verifiedPeers.mapTo(HashSet()) { it.peerId.value }
@@ -1607,6 +1609,32 @@ fun RoomLobbyScreen(
                     maxPlayers = maxPlayers,
                     maxVisibleSlots = 8
                 ).chunked(seatColumns)
+                val readyCount = activeParticipants.count { it.isReady }
+                val canAddBotInOval = onAddBotPlayer != null &&
+                    participants.size < maxPlayers &&
+                    (room.mode == RoomGovernanceMode.HOSTLESS_READY_LOCK || isLocalHumanHost)
+
+                item(key = "oval_table_seat_ring") {
+                    LobbyOvalTableSeatRing(
+                        occupiedSeats = occupiedSeatModels,
+                        maxPlayers = maxPlayers,
+                        gameTitleFa = selectedGameMeta?.titleFa ?: selectedGameId,
+                        readyCount = readyCount,
+                        canAddBot = canAddBotInOval,
+                        onInviteQrClick = { showQrDialog = true },
+                        onAddBotClick = onAddBotPlayer,
+                        onRemoveBot = { playerId -> onRemoveBotPlayer?.invoke(playerId) },
+                        onKickPlayer = onKickPlayer,
+                        onTransferHost = onTransferHost,
+                        onNudgePlayer = { targetId ->
+                            val targetName = room.participants[targetId]?.displayName ?: "بازیکن"
+                            uiScope.launch {
+                                snackbarHostState.showSnackbar("یادآوری «آماده شو!» برای $targetName ارسال شد.")
+                            }
+                        },
+                        isCompactLandscape = isLandscape
+                    )
+                }
 
                 items(
                     items = seatSlotRows,
@@ -1702,7 +1730,13 @@ fun RoomLobbyScreen(
                             }
 
                             Button(
-                                onClick = onStartMatch,
+                                onClick = {
+                                    if (com.example.ui.motion.GamePacingConfig.instantForTests) {
+                                        onStartMatch()
+                                    } else {
+                                        showLaunchCountdown = true
+                                    }
+                                },
                                 enabled = canStartMatch,
                                 modifier = Modifier
                                     .weight(1f)
@@ -1864,6 +1898,16 @@ fun RoomLobbyScreen(
         GameQuickGuideSheet(
             gameId = selectedGameId,
             onDismiss = { showQuickGuideDialog = false }
+        )
+    }
+
+    if (showLaunchCountdown) {
+        BrassLaunchCountdownOverlay(
+            visible = showLaunchCountdown,
+            onFinished = {
+                showLaunchCountdown = false
+                onStartMatch()
+            }
         )
     }
 }
