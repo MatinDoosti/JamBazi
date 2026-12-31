@@ -48,10 +48,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
+import com.example.ui.components.BuiltInPresetModeStrip
 import com.example.ui.session.ErrorMessageCard
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -148,6 +151,41 @@ fun HokmSettingsSheet(
                             Text(
                                 text = "حالت‌های آماده محبوب",
                                 style = MaterialTheme.typography.titleMedium
+                            )
+                            val builtInPresets = remember {
+                                listOf(
+                                    BuiltInGamePreset(
+                                        tier = GamePresetTier.QUICK,
+                                        labelFa = "سریع",
+                                        hintFa = "۳ دست کوتاه با کت ۲ و حاکم‌کت ۳ امتیازی",
+                                        configOverrides = HokmConfig(targetMatchPoints = 3, kotPoints = 2, hakemKotPoints = 3).toRawConfigMap()
+                                    ),
+                                    BuiltInGamePreset(
+                                        tier = GamePresetTier.CLASSIC,
+                                        labelFa = "کلاسیک",
+                                        hintFa = "قوانین استاندارد ایرانی تا ۷ دست با کت و حاکم‌کت",
+                                        configOverrides = HokmConfig(targetMatchPoints = 7, kotPoints = 2, hakemKotPoints = 3).toRawConfigMap()
+                                    ),
+                                    BuiltInGamePreset(
+                                        tier = GamePresetTier.PRO,
+                                        labelFa = "حرفه‌ای",
+                                        hintFa = "رقابت طولانی ۱۱ دستی با زمان‌سنج فشرده‌تر",
+                                        configOverrides = HokmConfig(targetMatchPoints = 11, kotPoints = 2, hakemKotPoints = 3).toRawConfigMap()
+                                    )
+                                )
+                            }
+                            val selectedTier = when (config.targetMatchPoints) {
+                                3 -> GamePresetTier.QUICK
+                                7 -> GamePresetTier.CLASSIC
+                                11 -> GamePresetTier.PRO
+                                else -> null
+                            }
+                            BuiltInPresetModeStrip(
+                                builtInPresets = builtInPresets,
+                                selectedTier = selectedTier,
+                                onSelect = { preset ->
+                                    HokmConfig.fromRawConfigMap(preset.configOverrides).onSuccess { config = it }
+                                }
                             )
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),

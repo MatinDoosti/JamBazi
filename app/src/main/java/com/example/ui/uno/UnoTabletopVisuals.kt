@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -614,57 +616,47 @@ internal fun UnoDirectionArcRing(
                     scaleX = if (clockwise) 1f else -1f
                 }
         )
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val r = size.minDimension * 0.47f
-            val cx = size.width * 0.5f
-            val cy = size.height * 0.5f
-            val topLeft = Offset(cx - r, cy - r)
-            val arcSize = Size(r * 2f, r * 2f)
-            val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
-            val startA = -125f
-            val sweepA = 70f
-            drawArc(
-                color = arcColor,
-                startAngle = startA,
-                sweepAngle = sweepA,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = stroke
-            )
-            drawArc(
-                color = arcColor,
-                startAngle = startA + 180f,
-                sweepAngle = sweepA,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = stroke
-            )
-
-            fun drawArrowHead(angleDeg: Float) {
-                val rad = Math.toRadians(angleDeg.toDouble())
-                val tx = cx + kotlin.math.cos(rad).toFloat() * r
-                val ty = cy + kotlin.math.sin(rad).toFloat() * r
-                val sign = if (clockwise) 1f else -1f
-                val tangentX = -kotlin.math.sin(rad).toFloat() * sign
-                val tangentY = kotlin.math.cos(rad).toFloat() * sign
-                val normalX = kotlin.math.cos(rad).toFloat()
-                val normalY = kotlin.math.sin(rad).toFloat()
-                val headLen = 5.5.dp.toPx()
-                val headWing = 3.dp.toPx()
-                val p = Path().apply {
-                    moveTo(tx + tangentX * headLen * 0.6f, ty + tangentY * headLen * 0.6f)
-                    lineTo(tx - tangentX * headLen * 0.5f + normalX * headWing, ty - tangentY * headLen * 0.5f + normalY * headWing)
-                    lineTo(tx - tangentX * headLen * 0.5f - normalX * headWing, ty - tangentY * headLen * 0.5f - normalY * headWing)
-                    close()
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val r = size.minDimension * 0.47f
+                    val cx = size.width * 0.5f
+                    val cy = size.height * 0.5f
+                    val topLeft = Offset(cx - r, cy - r)
+                    val arcSize = Size(r * 2f, r * 2f)
+                    val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    val startA = -125f
+                    val sweepA = 70f
+                    val headLen = 5.5.dp.toPx()
+                    val headWing = 3.dp.toPx()
+                    fun buildArrowHead(angleDeg: Float): Path {
+                        val rad = Math.toRadians(angleDeg.toDouble())
+                        val tx = cx + kotlin.math.cos(rad).toFloat() * r
+                        val ty = cy + kotlin.math.sin(rad).toFloat() * r
+                        val sign = if (clockwise) 1f else -1f
+                        val tangentX = -kotlin.math.sin(rad).toFloat() * sign
+                        val tangentY = kotlin.math.cos(rad).toFloat() * sign
+                        val normalX = kotlin.math.cos(rad).toFloat()
+                        val normalY = kotlin.math.sin(rad).toFloat()
+                        return Path().apply {
+                            moveTo(tx + tangentX * headLen * 0.6f, ty + tangentY * headLen * 0.6f)
+                            lineTo(tx - tangentX * headLen * 0.5f + normalX * headWing, ty - tangentY * headLen * 0.5f + normalY * headWing)
+                            lineTo(tx - tangentX * headLen * 0.5f - normalX * headWing, ty - tangentY * headLen * 0.5f - normalY * headWing)
+                            close()
+                        }
+                    }
+                    val arrow1 = buildArrowHead(if (clockwise) startA + sweepA else startA)
+                    val arrow2 = buildArrowHead(if (clockwise) startA + 180f + sweepA else startA + 180f)
+                    val headColor = arcColor.copy(alpha = (arcColor.alpha + 0.28f).coerceAtMost(0.95f))
+                    onDrawBehind {
+                        drawArc(color = arcColor, startAngle = startA, sweepAngle = sweepA, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke)
+                        drawArc(color = arcColor, startAngle = startA + 180f, sweepAngle = sweepA, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke)
+                        drawPath(path = arrow1, color = headColor)
+                        drawPath(path = arrow2, color = headColor)
+                    }
                 }
-                drawPath(path = p, color = arcColor.copy(alpha = (arcColor.alpha + 0.28f).coerceAtMost(0.95f)))
-            }
-
-            drawArrowHead(if (clockwise) startA + sweepA else startA)
-            drawArrowHead(if (clockwise) startA + 180f + sweepA else startA + 180f)
-        }
+        )
     }
 }
 

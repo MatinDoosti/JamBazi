@@ -282,6 +282,8 @@ fun LiveSessionScreen(
     onCloseEsmFamilSettings: () -> Unit,
     onSaveEsmFamilConfig: (EsmFamilConfig) -> Unit,
     onSaveDastehJoorConfig: (com.example.game.dastehjoor.DastehJoorConfig) -> Unit = {},
+    onSaveKahrobaConfig: (com.example.game.kahroba.KahrobaRulesConfig) -> Unit = {},
+    onSaveTajerShahrConfig: (com.example.game.tajershahr.TajerRulesConfig) -> Unit = {},
     onSaveTakhtehGachiConfig: (com.example.game.takhtehgachi.TakhtehGachiConfig) -> Unit = {},
     onStartMatch: () -> Unit,
     onKickPlayer: (PlayerId) -> Unit,
@@ -534,7 +536,9 @@ fun LiveSessionScreen(
             uiState.showSpySettingsSheet ||
             uiState.showMafiaSettingsSheet ||
             uiState.showDotsAndBoxesSettingsSheet ||
-            uiState.showEsmFamilSettingsSheet
+            uiState.showEsmFamilSettingsSheet ||
+            uiState.showKahrobaSettingsSheet ||
+            uiState.showTajerShahrSettingsSheet
         )
     val isMatchFinishedNow = room.phase == RoomPhase.IN_MATCH && (
         esmState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ||
@@ -832,6 +836,26 @@ fun LiveSessionScreen(
             initialConfig = currentConfig,
             onDismiss = onCloseEsmFamilSettings,
             onSave = onSaveTakhtehGachiConfig
+        )
+    } else if (uiState.showKahrobaSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.kahroba.KahrobaRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.kahroba.KahrobaRulesConfig() }
+        }
+        com.example.ui.kahroba.KahrobaSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveKahrobaConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showTajerShahrSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.tajershahr.TajerRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.tajershahr.TajerRulesConfig() }
+        }
+        com.example.ui.tajershahr.TajerShahrSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveTajerShahrConfig,
+            onDismiss = onCloseEsmFamilSettings
         )
     } else if (room.phase == RoomPhase.IN_MATCH && menschState != null) {
         when (menschState.phase) {

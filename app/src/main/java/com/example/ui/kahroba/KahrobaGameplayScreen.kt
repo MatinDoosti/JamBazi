@@ -17,8 +17,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,6 +115,10 @@ import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.Card3DFlip
 import com.example.ui.motion.ConfettiCannonOverlay
@@ -263,6 +267,9 @@ fun KahrobaGameplayScreen(
     }
 
     // Animation & event states
+    val haptics = rememberTabletopHaptics()
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
+    var shockwaveTrigger by remember(state.sequenceNumber >= 0) { mutableStateOf<Long?>(null) }
     var lastHandledSeq by remember { mutableStateOf(-1L) }
     var flyingChips by remember { mutableStateOf<List<KahrobaFlyingChip>>(emptyList()) }
     var flyingCard by remember { mutableStateOf<KahrobaFlyingCard?>(null) }
@@ -337,6 +344,7 @@ fun KahrobaGameplayScreen(
             lastHandledSeq = ev.sequence
             when (ev.kind) {
                 KahrobaEventKind.TOKENS_TAKEN -> {
+                    haptics.lightTap()
                     GameSfxSynthesizer.play(GameSfxCue.GEM_CHIP_CLINK, soundEffectsEnabled)
                     if (!GamePacingConfig.instantForTests) {
                         val list = ArrayList<KahrobaFlyingChip>()
@@ -460,6 +468,8 @@ fun KahrobaGameplayScreen(
                     }
                 }
                 KahrobaEventKind.NOBLE_VISITED -> {
+                    haptics.accentPulse()
+                    shockwaveTrigger = ev.sequence
                     GameSfxSynthesizer.play(GameSfxCue.NOBLE_VISIT_FANFARE, soundEffectsEnabled)
                     nobleBanner = KahrobaNobleBannerEvent(ev.sequence, "اشراف‌زاده وارد شد! \u2066+۳\u2069 اعتبار")
                     burstTrigger = ev.sequence
@@ -467,6 +477,8 @@ fun KahrobaGameplayScreen(
                     popupTrigger = ev.sequence
                 }
                 KahrobaEventKind.CITY_CLAIMED -> {
+                    haptics.celebrationBurst()
+                    shockwaveTrigger = ev.sequence
                     GameSfxSynthesizer.play(GameSfxCue.NOBLE_VISIT_FANFARE, soundEffectsEnabled)
                     nobleBanner = KahrobaNobleBannerEvent(ev.sequence, "شهر باستانی فتح شد!")
                     burstTrigger = ev.sequence
@@ -752,7 +764,9 @@ fun KahrobaGameplayScreen(
                     onToggleSound = onToggleSound,
                     onOpenGuide = onOpenGuide,
                     onOpenQuickSettings = onOpenQuickSettings,
-                    onExit = onExit
+                    onExit = onExit,
+                    isEmoteStripOpen = isEmoteStripOpen,
+                    onToggleEmoteStrip = { isEmoteStripOpen = !isEmoteStripOpen }
                 )
 
                 // 2) 3-Column Zero-Scroll Landscape Tabletop (LTR outer alignment)
@@ -966,16 +980,25 @@ fun KahrobaGameplayScreen(
                                                             .clip(RoundedCornerShape(7.dp))
                                                             .background(Color(0x200F172A))
                                                     ) {
-                                                        Canvas(modifier = Modifier.fillMaxSize().padding(1.dp)) {
-                                                            drawRoundRect(
-                                                                color = Color.White.copy(alpha = 0.22f),
-                                                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                                                                style = Stroke(
-                                                                    width = 1.dp.toPx(),
-                                                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                                                                )
-                                                            )
-                                                        }
+                                                        Spacer(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .padding(1.dp)
+                                                                .drawWithCache {
+                                                                    val cr = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                                                    val strokeStyle = Stroke(
+                                                                        width = 1.dp.toPx(),
+                                                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                                                    )
+                                                                    onDrawBehind {
+                                                                        drawRoundRect(
+                                                                            color = Color.White.copy(alpha = 0.22f),
+                                                                            cornerRadius = cr,
+                                                                            style = strokeStyle
+                                                                        )
+                                                                    }
+                                                                }
+                                                        )
                                                     }
                                                 }
                                             }
@@ -1138,7 +1161,29 @@ fun KahrobaGameplayScreen(
                     .padding(start = 88.dp, bottom = 78.dp)
             )
 
+            ShockwaveRippleOverlay(
+                triggerKey = shockwaveTrigger,
+                centerFraction = Offset(0.5f, 0.28f),
+                ringColor = Color(0xFFFDE047),
+                ringCount = 3,
+                durationMs = 640
+            )
+
             ConfettiCannonOverlay(active = state.phase == KahrobaPhase.MATCH_FINISHED)
+
+            val seatIds = remember(state.players) { state.players.map { it.playerId } }
+            TabletopEmoteOverlayLayer(
+                localPlayerId = localPlayer?.playerId ?: state.players.firstOrNull()?.playerId ?: PlayerId("local"),
+                seatOrder = seatIds,
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                peripheralSeatLayout = false,
+                topClearance = 52.dp,
+                bottomStripClearance = 18.dp,
+                bottomBubbleClearance = 56.dp,
+                compactViewport = true,
+                playSoundEffects = soundEffectsEnabled
+            )
         }
     }
 
@@ -1570,7 +1615,9 @@ private fun KahrobaLandscapeTopBar(
     onToggleSound: (() -> Unit)?,
     onOpenGuide: () -> Unit,
     onOpenQuickSettings: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    isEmoteStripOpen: Boolean = false,
+    onToggleEmoteStrip: () -> Unit = {}
 ) {
     val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
     val pulseAlphaState = if (animationsEnabled) {
@@ -1776,6 +1823,11 @@ private fun KahrobaLandscapeTopBar(
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
+                    TabletopEmoteTriggerButton(
+                        isOpen = isEmoteStripOpen,
+                        onToggle = onToggleEmoteStrip,
+                        compact = true
+                    )
                     if (onToggleSound != null) {
                         IconButton(
                             onClick = onToggleSound,
@@ -2244,16 +2296,25 @@ private fun KahrobaPhysicalPlayerMat(
                                     .background(Color(0x1E0F172A)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Canvas(modifier = Modifier.fillMaxSize().padding(1.dp)) {
-                                    drawRoundRect(
-                                        color = Color(0x44FDE68A),
-                                        cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-                                        style = Stroke(
-                                            width = 0.9.dp.toPx(),
-                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
-                                        )
-                                    )
-                                }
+                                Spacer(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(1.dp)
+                                        .drawWithCache {
+                                            val cr = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                                            val strokeStyle = Stroke(
+                                                width = 0.9.dp.toPx(),
+                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                                            )
+                                            onDrawBehind {
+                                                drawRoundRect(
+                                                    color = Color(0x44FDE68A),
+                                                    cornerRadius = cr,
+                                                    style = strokeStyle
+                                                )
+                                            }
+                                        }
+                                )
                                 if (i == 0 && player.reservedCards.isEmpty()) {
                                     Text(
                                         text = "0/3",

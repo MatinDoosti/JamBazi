@@ -105,7 +105,9 @@ import com.example.ui.components.GameMomentBanner
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
 import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.screenRecoil
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.playableCardLift
@@ -554,6 +556,12 @@ fun HokmGameplayScreen(
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
+                .screenRecoil(
+                    triggerKey = hokmState.completedTricksCount.takeIf { it > 0 && hokmState.lastCompletedTrick?.winnerPlayerId == localId },
+                    amplitudePx = 8f,
+                    vignetteColor = Color(0xFFFDE68A),
+                    vignetteMaxAlpha = 0.14f
+                )
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -1594,6 +1602,14 @@ fun HokmGameplayScreen(
                         .zIndex(25f)
                 )
             }
+
+            ShockwaveRippleOverlay(
+                triggerKey = hokmState.trumpSuit?.let { "${hokmState.handIndex}_${it.name}" },
+                centerFraction = androidx.compose.ui.geometry.Offset(0.5f, 0.36f),
+                ringColor = Color(0xFFFDE047),
+                ringCount = 3,
+                durationMs = 640
+            )
 
             TabletopEmoteOverlayLayer(
                 localPlayerId = localId,

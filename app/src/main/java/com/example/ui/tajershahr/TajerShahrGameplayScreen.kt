@@ -121,11 +121,17 @@ import com.example.game.tajershahr.TajerShahrState
 import com.example.game.tajershahr.TajerShahrStateMachine
 import com.example.game.tajershahr.TajerTileType
 import com.example.game.tajershahr.TajerTurnPhase
+import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalGameSpeedPercent
 import com.example.ui.components.LocalOnGameSpeedPercentChange
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.screenRecoil
 import com.example.ui.feedback.LocalJamBaziFeedback
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
@@ -272,10 +278,12 @@ fun TajerShahrGameplayScreen(
     }
 
     val feedback = LocalJamBaziFeedback.current
+    val haptics = rememberTabletopHaptics()
     val soundEnabled = feedback?.soundEnabled ?: true
     val hapticsEnabled = feedback?.hapticsEnabled ?: true
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animationSpeed = LocalGameAnimationSpeed.current
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
 
     val currentSpeed by rememberUpdatedState(animationSpeed)
     val currentAnimationsEnabled by rememberUpdatedState(animationsEnabled)
@@ -766,6 +774,12 @@ fun TajerShahrGameplayScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .screenRecoil(
+                    triggerKey = state.lastJailEvent?.sequenceId,
+                    amplitudePx = 10f,
+                    vignetteColor = Color(0xFFEF4444),
+                    vignetteMaxAlpha = 0.20f
+                )
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .displayCutoutPadding()
@@ -808,6 +822,7 @@ fun TajerShahrGameplayScreen(
             }
 
             val toggleDockMode: (TajerDockActionMode) -> Unit = { mode ->
+                haptics.lightTap()
                 GameSfxSynthesizer.play(GameSfxCue.BUTTON_TAP, enabled = soundEnabled)
                 if (activeDockMode == mode) {
                     activeDockMode = null
@@ -1048,7 +1063,12 @@ fun TajerShahrGameplayScreen(
                                     modifier = Modifier.testTag("tajer_round_label")
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TabletopEmoteTriggerButton(
+                                    isOpen = isEmoteStripOpen,
+                                    onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                                    compact = true
+                                )
                                 WoodenCircleIconButton(onClick = { showMenuDialog = true }, size = 48.dp) {
                                     Icon(Icons.Filled.Menu, contentDescription = "منو", tint = Color(0xFF351B09), modifier = Modifier.size(22.dp))
                                 }
@@ -1226,10 +1246,29 @@ fun TajerShahrGameplayScreen(
             }
         }
 
-        // Celebratory Confetti Overlay on game win
+        // Celebratory Confetti & Shockwave Overlays on high-impact moments / game win
+        ShockwaveRippleOverlay(
+            triggerKey = state.lastRentTransfer?.sequenceId ?: state.lastDrawnCard?.sequenceId,
+            ringColor = Color(0xFFFDE68A),
+            ringCount = 2,
+            durationMs = 520
+        )
         ConfettiCannonOverlay(
             active = state.phase == TajerTurnPhase.MATCH_FINISHED,
             modifier = Modifier.fillMaxSize()
+        )
+        val tajerSeatIds = remember(state.players) { state.players.map { PlayerId(it.playerId) } }
+        TabletopEmoteOverlayLayer(
+            localPlayerId = state.activePlayer?.let { PlayerId(it.playerId) } ?: tajerSeatIds.firstOrNull() ?: PlayerId("local"),
+            seatOrder = tajerSeatIds,
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            peripheralSeatLayout = false,
+            topClearance = 56.dp,
+            bottomStripClearance = 24.dp,
+            bottomBubbleClearance = 64.dp,
+            compactViewport = true,
+            playSoundEffects = soundEnabled
         )
 
         val anyModalOpen = (!isAnimatingBoardMove && (

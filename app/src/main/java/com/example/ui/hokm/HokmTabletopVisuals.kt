@@ -1,8 +1,8 @@
 package com.example.ui.hokm
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -387,38 +387,42 @@ internal fun HokmHakemCrownBadge(
         )
         return
     }
-    Canvas(modifier = modifier.size(sizeDp)) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.12f, h * 0.78f)
-            lineTo(w * 0.08f, h * 0.28f)
-            lineTo(w * 0.34f, h * 0.52f)
-            lineTo(w * 0.50f, h * 0.14f)
-            lineTo(w * 0.66f, h * 0.52f)
-            lineTo(w * 0.92f, h * 0.28f)
-            lineTo(w * 0.88f, h * 0.78f)
-            close()
-        }
-        drawPath(
-            path = path,
-            brush = Brush.verticalGradient(
-                colors = listOf(HokmPalette.BrassBright, SaffronGold, HokmPalette.BrassDeep)
-            )
-        )
-        drawPath(
-            path = path,
-            color = Color(0xFF4A2B05),
-            style = Stroke(width = 0.8f, join = StrokeJoin.Round, cap = StrokeCap.Round)
-        )
-        drawLine(
-            color = HokmPalette.BrassBright,
-            start = Offset(w * 0.16f, h * 0.86f),
-            end = Offset(w * 0.84f, h * 0.86f),
-            strokeWidth = (h * 0.10f).coerceAtLeast(1f),
-            cap = StrokeCap.Round
-        )
-    }
+    Spacer(
+        modifier = modifier
+            .size(sizeDp)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val path = Path().apply {
+                    moveTo(w * 0.12f, h * 0.78f)
+                    lineTo(w * 0.08f, h * 0.28f)
+                    lineTo(w * 0.34f, h * 0.52f)
+                    lineTo(w * 0.50f, h * 0.14f)
+                    lineTo(w * 0.66f, h * 0.52f)
+                    lineTo(w * 0.92f, h * 0.28f)
+                    lineTo(w * 0.88f, h * 0.78f)
+                    close()
+                }
+                val crownBrush = Brush.verticalGradient(
+                    colors = listOf(HokmPalette.BrassBright, SaffronGold, HokmPalette.BrassDeep)
+                )
+                val outlineStroke = Stroke(width = 0.8f, join = StrokeJoin.Round, cap = StrokeCap.Round)
+                val barStart = Offset(w * 0.16f, h * 0.86f)
+                val barEnd = Offset(w * 0.84f, h * 0.86f)
+                val barWidth = (h * 0.10f).coerceAtLeast(1f)
+                onDrawBehind {
+                    drawPath(path = path, brush = crownBrush)
+                    drawPath(path = path, color = Color(0xFF4A2B05), style = outlineStroke)
+                    drawLine(
+                        color = HokmPalette.BrassBright,
+                        start = barStart,
+                        end = barEnd,
+                        strokeWidth = barWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+    )
 }
 
 /**
@@ -805,28 +809,27 @@ internal fun HokmCenterCompassRing(
     diameter: Dp,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.size(diameter)) {
-        val radius = size.minDimension * 0.48f
-        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-        drawCircle(
-            color = HokmPalette.BrassBright.copy(alpha = 0.14f),
-            radius = radius,
-            center = center,
-            style = Stroke(width = 1.dp.toPx())
-        )
-        drawCircle(
-            color = HokmPalette.BrassMid.copy(alpha = 0.08f),
-            radius = radius * 0.88f,
-            center = center,
-            style = Stroke(width = 0.7.dp.toPx())
-        )
-        // چهار نشانه کوچک جهت‌های میز (شمال/جنوب/شرق/غرب)
-        val tickInner = radius * 0.90f
-        val tickOuter = radius * 1.02f
-        val tickColor = HokmPalette.BrassBright.copy(alpha = 0.22f)
-        drawLine(tickColor, Offset(center.x, center.y - tickInner), Offset(center.x, center.y - tickOuter), 1.4f, StrokeCap.Round)
-        drawLine(tickColor, Offset(center.x, center.y + tickInner), Offset(center.x, center.y + tickOuter), 1.4f, StrokeCap.Round)
-        drawLine(tickColor, Offset(center.x - tickInner, center.y), Offset(center.x - tickOuter, center.y), 1.4f, StrokeCap.Round)
-        drawLine(tickColor, Offset(center.x + tickInner, center.y), Offset(center.x + tickOuter, center.y), 1.4f, StrokeCap.Round)
-    }
+    Spacer(
+        modifier = modifier
+            .size(diameter)
+            .drawWithCache {
+                val radius = size.minDimension * 0.48f
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val outerStroke = Stroke(width = 1.dp.toPx())
+                val innerStroke = Stroke(width = 0.7.dp.toPx())
+                val tickInner = radius * 0.90f
+                val tickOuter = radius * 1.02f
+                val outerColor = HokmPalette.BrassBright.copy(alpha = 0.14f)
+                val innerColor = HokmPalette.BrassMid.copy(alpha = 0.08f)
+                val tickColor = HokmPalette.BrassBright.copy(alpha = 0.22f)
+                onDrawBehind {
+                    drawCircle(color = outerColor, radius = radius, center = center, style = outerStroke)
+                    drawCircle(color = innerColor, radius = radius * 0.88f, center = center, style = innerStroke)
+                    drawLine(tickColor, Offset(center.x, center.y - tickInner), Offset(center.x, center.y - tickOuter), 1.4f, StrokeCap.Round)
+                    drawLine(tickColor, Offset(center.x, center.y + tickInner), Offset(center.x, center.y + tickOuter), 1.4f, StrokeCap.Round)
+                    drawLine(tickColor, Offset(center.x - tickInner, center.y), Offset(center.x - tickOuter, center.y), 1.4f, StrokeCap.Round)
+                    drawLine(tickColor, Offset(center.x + tickInner, center.y), Offset(center.x + tickOuter, center.y), 1.4f, StrokeCap.Round)
+                }
+            }
+    )
 }

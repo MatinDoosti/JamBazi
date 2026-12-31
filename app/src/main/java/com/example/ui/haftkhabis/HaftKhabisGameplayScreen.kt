@@ -109,6 +109,7 @@ import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
+import com.example.ui.components.ShockwaveRippleOverlay
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.playableCardLift
@@ -1685,6 +1686,12 @@ fun HaftKhabisGameplayScreen(
             RadialBurstEffectOverlay(
                 triggerKey = evilTriggerKey,
                 colors = listOf(HaftKhabisPenaltyRed, SaffronGold, PlayingCardIvoryFace)
+            )
+            ShockwaveRippleOverlay(
+                triggerKey = hkState.activeSuit?.let { "${hkState.roundIndex}_${hkState.turnCounter}_${it.name}" },
+                ringColor = targetSuitTint,
+                ringCount = 2,
+                durationMs = 520
             )
             TabletopEmoteOverlayLayer(
                 localPlayerId = localId,

@@ -6,8 +6,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -347,21 +347,23 @@ fun KahrobaTokenChip3D(
             .alpha(dimmedAlpha),
         contentAlignment = Alignment.Center
     ) {
-        // Soft ground shadow rendered cleanly strictly underneath via Canvas (never blackens chip face!)
-        Canvas(
+        // Soft ground shadow rendered cleanly strictly underneath via drawWithCache (never blackens chip face!)
+        Spacer(
             modifier = Modifier
                 .size(size)
                 .offset(y = thicknessDp + 1.5.dp)
-        ) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent),
-                    center = Offset(this.size.width / 2f, this.size.height / 2f),
-                    radius = this.size.minDimension * 0.50f
-                ),
-                radius = this.size.minDimension * 0.50f
-            )
-        }
+                .drawWithCache {
+                    val shadowRadius = this.size.minDimension * 0.50f
+                    val shadowBrush = Brush.radialGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent),
+                        center = Offset(this.size.width / 2f, this.size.height / 2f),
+                        radius = shadowRadius
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = shadowBrush, radius = shadowRadius)
+                    }
+                }
+        )
         // Subtle extruded colored plastic rim edge strictly underneath top chip
         Box(
             modifier = Modifier
@@ -440,16 +442,24 @@ fun KahrobaBankChipSlot(
         ) {
             if (count <= 0) {
                 // Empty socket ring with dimmed chip ghost
-                Canvas(modifier = Modifier.size(chipSize * 0.88f)) {
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.25f),
-                        radius = size.minDimension * 0.44f,
-                        style = Stroke(
-                            width = 1.5.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                        )
-                    )
-                }
+                Spacer(
+                    modifier = Modifier
+                        .size(chipSize * 0.88f)
+                        .drawWithCache {
+                            val ringRadius = size.minDimension * 0.44f
+                            val strokeStyle = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            )
+                            onDrawBehind {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.25f),
+                                    radius = ringRadius,
+                                    style = strokeStyle
+                                )
+                            }
+                        }
+                )
                 Image(
                     painter = painterResource(id = kahrobaChipDrawableRes(gem)),
                     contentDescription = gem.titleFa,
@@ -862,16 +872,25 @@ fun KahrobaDeckBackView(
                 .background(Color(0x280F172A)),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize().padding(1.dp)) {
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.28f),
-                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                    style = Stroke(
-                        width = 1.4.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                    )
-                )
-            }
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(1.dp)
+                    .drawWithCache {
+                        val cr = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                        val strokeStyle = Stroke(
+                            width = 1.4.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                        )
+                        onDrawBehind {
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.28f),
+                                cornerRadius = cr,
+                                style = strokeStyle
+                            )
+                        }
+                    }
+            )
             Text(
                 text = "0",
                 style = kahrobaTightTextStyle(

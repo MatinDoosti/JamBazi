@@ -122,6 +122,8 @@ data class SessionScreenUiState(
     val showMenschSettingsSheet: Boolean = false,
     val showDastehJoorSettingsSheet: Boolean = false,
     val showTakhtehGachiSettingsSheet: Boolean = false,
+    val showKahrobaSettingsSheet: Boolean = false,
+    val showTajerShahrSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
@@ -814,7 +816,9 @@ class SessionViewModel(
                 showYogiSettingsSheet = selectedGameId == YogiConstants.GAME_ID,
                 showMenschSettingsSheet = selectedGameId == MenschConstants.GAME_ID,
                 showDastehJoorSettingsSheet = selectedGameId == com.example.game.dastehjoor.DastehJoorConstants.GAME_ID,
-                showTakhtehGachiSettingsSheet = selectedGameId == com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID
+                showTakhtehGachiSettingsSheet = selectedGameId == com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID,
+                showKahrobaSettingsSheet = selectedGameId == com.example.game.kahroba.KahrobaConstants.GAME_ID,
+                showTajerShahrSettingsSheet = selectedGameId == com.example.game.tajershahr.TajerShahrConstants.GAME_ID
             )
         }
     }
@@ -835,7 +839,9 @@ class SessionViewModel(
                 showYogiSettingsSheet = false,
                 showMenschSettingsSheet = false,
                 showDastehJoorSettingsSheet = false,
-                showTakhtehGachiSettingsSheet = false
+                showTakhtehGachiSettingsSheet = false,
+                showKahrobaSettingsSheet = false,
+                showTajerShahrSettingsSheet = false
             )
         }
     }
@@ -869,6 +875,8 @@ class SessionViewModel(
                         it.copy(
                             showDastehJoorSettingsSheet = false,
                 showTakhtehGachiSettingsSheet = false,
+                showKahrobaSettingsSheet = false,
+                showTajerShahrSettingsSheet = false,
                             localErrorFa = null,
                             statusMessageFa = "تنظیمات «دسته‌جور» در اتاق ثبت شد."
                         )
@@ -1592,6 +1600,68 @@ class SessionViewModel(
             val res = sessionGateway.advanceChaharBargAfterHandResults()
             if (res.isFailure) {
                 _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun saveKahrobaConfig(config: com.example.game.kahroba.KahrobaRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.kahroba.KahrobaConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.kahroba.KahrobaConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showKahrobaSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «کهربا» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات کهربا.")
+                }
+            }
+        }
+    }
+
+    fun saveTajerShahrConfig(config: com.example.game.tajershahr.TajerRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.tajershahr.TajerShahrConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.tajershahr.TajerShahrConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showTajerShahrSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «مونوپولی» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات مونوپولی.")
+                }
             }
         }
     }

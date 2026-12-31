@@ -111,6 +111,7 @@ import com.example.ui.components.LastMoveBadgeChip
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.RadialBurstEffectOverlay
+import com.example.ui.components.ShockwaveRippleOverlay
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.components.TabletopEmoteOverlayLayer
@@ -1617,6 +1618,12 @@ fun UnoGameplayScreen(
             RadialBurstEffectOverlay(
                 triggerKey = wildBurstTrigger,
                 colors = listOf(UnoRedVivid, UnoBlueVivid, UnoYellowVivid, UnoGreenVivid)
+            )
+            ShockwaveRippleOverlay(
+                triggerKey = "${unoState.activeFlipSide.name}_${unoState.activeColor?.name.orEmpty()}_${unoState.turnCounter}",
+                ringColor = if (isFlipDark) UnoFlipDarkArenaRim else SaffronGoldLight,
+                ringCount = 2,
+                durationMs = 520
             )
             TabletopEmoteOverlayLayer(
                 localPlayerId = localId,

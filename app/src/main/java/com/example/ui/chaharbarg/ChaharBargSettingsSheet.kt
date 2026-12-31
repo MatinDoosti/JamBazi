@@ -50,11 +50,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.chaharbarg.ChaharBargMode
+import com.example.ui.components.BuiltInPresetModeStrip
 import com.example.ui.session.ErrorMessageCard
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -147,6 +150,41 @@ fun ChaharBargSettingsSheet(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val builtInPresets = remember {
+                                listOf(
+                                    BuiltInGamePreset(
+                                        tier = GamePresetTier.QUICK,
+                                        labelFa = "سریع",
+                                        hintFa = "کلاسیک ۶۲ امتیازی با قفل سور روی امتیاز ۵۰",
+                                        configOverrides = ChaharBargConfig.presetForMode(ChaharBargMode.CLASSIC_62).copy(targetWinScore = 62).toRawConfigMap()
+                                    ),
+                                    BuiltInGamePreset(
+                                        tier = GamePresetTier.CLASSIC,
+                                        labelFa = "کلاسیک",
+                                        hintFa = "رقابت ۱۰۴ امتیازی استاندارد برای دورهمی‌های جذاب",
+                                        configOverrides = ChaharBargConfig.presetForMode(ChaharBargMode.COMPETITIVE_104).toRawConfigMap()
+                                    ),
+                                    BuiltInGamePreset(
+                                        tier = GamePresetTier.PRO,
+                                        labelFa = "حرفه‌ای",
+                                        hintFa = "روباز آموزشی / چالش بدون خطا و امتیازدهی دقیق",
+                                        configOverrides = ChaharBargConfig.presetForMode(ChaharBargMode.OPEN_FACE).toRawConfigMap()
+                                    )
+                                )
+                            }
+                            val selectedTier = when (config.mode) {
+                                ChaharBargMode.CLASSIC_62 -> GamePresetTier.QUICK
+                                ChaharBargMode.COMPETITIVE_104 -> GamePresetTier.CLASSIC
+                                ChaharBargMode.OPEN_FACE -> GamePresetTier.PRO
+                            }
+                            BuiltInPresetModeStrip(
+                                builtInPresets = builtInPresets,
+                                selectedTier = selectedTier,
+                                onSelect = { preset ->
+                                    ChaharBargConfig.fromRawConfigMap(preset.configOverrides)
+                                        .onSuccess { config = it.copy(turnTimerSeconds = config.turnTimerSeconds) }
+                                }
+                            )
                             Text(
                                 text = "حالت‌های آماده محبوب",
                                 style = MaterialTheme.typography.titleMedium

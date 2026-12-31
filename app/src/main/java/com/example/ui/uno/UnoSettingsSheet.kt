@@ -53,11 +53,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
 import com.example.game.uno.UnoMode
+import com.example.ui.components.BuiltInPresetModeStrip
 import com.example.ui.session.ErrorMessageCard
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -135,6 +138,43 @@ fun UnoSettingsSheet(
                             UnoConfig.fromRawConfigMap(entries).onSuccess { config = it }
                         }
                     }
+                }
+                item(key = "uno_builtin_presets") {
+                    val builtInPresets = remember {
+                        listOf(
+                            BuiltInGamePreset(
+                                tier = GamePresetTier.QUICK,
+                                labelFa = "سریع",
+                                hintFa = "اونو دورهمی تک‌دستی با انباشت +۲/+۴ و پرش زنجیره‌ای",
+                                configOverrides = UnoConfig(mode = UnoMode.PARTY_STACKING, targetWinScore = 0).toRawConfigMap()
+                            ),
+                            BuiltInGamePreset(
+                                tier = GamePresetTier.CLASSIC,
+                                labelFa = "کلاسیک",
+                                hintFa = "قوانین رسمی اونو با امتیاز هدف ۲۵۰ و چالش بلوف +۴",
+                                configOverrides = UnoConfig(mode = UnoMode.CLASSIC, targetWinScore = 250).toRawConfigMap()
+                            ),
+                            BuiltInGamePreset(
+                                tier = GamePresetTier.PRO,
+                                labelFa = "حرفه‌ای",
+                                hintFa = "اونو بی‌رحم (No Mercy) با رولت رنگ، انباشت صعودی و سقف حذف ۲۵",
+                                configOverrides = UnoConfig(mode = UnoMode.NO_MERCY).toRawConfigMap()
+                            )
+                        )
+                    }
+                    val selectedTier = when {
+                        config.mode == UnoMode.PARTY_STACKING && config.targetWinScore == 0 -> GamePresetTier.QUICK
+                        config.mode == UnoMode.CLASSIC && config.targetWinScore == 250 -> GamePresetTier.CLASSIC
+                        config.mode == UnoMode.NO_MERCY -> GamePresetTier.PRO
+                        else -> null
+                    }
+                    BuiltInPresetModeStrip(
+                        builtInPresets = builtInPresets,
+                        selectedTier = selectedTier,
+                        onSelect = { preset ->
+                            UnoConfig.fromRawConfigMap(preset.configOverrides).onSuccess { config = it }
+                        }
+                    )
                 }
                 // ۱. انتخاب حالت بازی (دورهمی / کلاسیک)
                 item(key = "uno_mode_card") {

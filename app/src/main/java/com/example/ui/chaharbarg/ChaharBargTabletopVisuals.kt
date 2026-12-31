@@ -1,7 +1,7 @@
 package com.example.ui.chaharbarg
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -379,52 +379,50 @@ internal fun ChaharBargCenterMedallionRing(
     diameter: Dp,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.size(diameter)) {
-        val radius = size.minDimension * 0.48f
-        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-        drawCircle(
-            color = CbPalette.BrassBright.copy(alpha = 0.14f),
-            radius = radius,
-            center = center,
-            style = Stroke(width = 1.dp.toPx())
-        )
-        drawCircle(
-            color = CbPalette.BrassMid.copy(alpha = 0.09f),
-            radius = radius * 0.86f,
-            center = center,
-            style = Stroke(width = 0.75.dp.toPx())
-        )
-        // ۸ پر شمسه ظریف در اطراف حلقه
-        val diamond = Path()
-        val rInner = radius * 0.86f
-        val rOuter = radius * 1.03f
-        val angles = listOf(0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
-        val tickColor = CbPalette.BrassBright.copy(alpha = 0.19f)
-        angles.forEach { deg ->
-            val rad = Math.toRadians(deg)
-            val cos = kotlin.math.cos(rad).toFloat()
-            val sin = kotlin.math.sin(rad).toFloat()
-            drawLine(
-                color = tickColor,
-                start = Offset(center.x + cos * rInner, center.y + sin * rInner),
-                end = Offset(center.x + cos * rOuter, center.y + sin * rOuter),
-                strokeWidth = if (deg % 90.0 == 0.0) 1.5f else 0.9f,
-                cap = StrokeCap.Round
-            )
-        }
-        // لوزی مرکزی بسیار ملایم
-        val dR = radius * 0.42f
-        diamond.moveTo(center.x, center.y - dR)
-        diamond.lineTo(center.x + dR, center.y)
-        diamond.lineTo(center.x, center.y + dR)
-        diamond.lineTo(center.x - dR, center.y)
-        diamond.close()
-        drawPath(
-            path = diamond,
-            color = CbPalette.BrassBright.copy(alpha = 0.07f),
-            style = Stroke(width = 0.8.dp.toPx())
-        )
-    }
+    Spacer(
+        modifier = modifier
+            .size(diameter)
+            .drawWithCache {
+                val radius = size.minDimension * 0.48f
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val outerStroke = Stroke(width = 1.dp.toPx())
+                val innerStroke = Stroke(width = 0.75.dp.toPx())
+                val diamondStroke = Stroke(width = 0.8.dp.toPx())
+                val rInner = radius * 0.86f
+                val rOuter = radius * 1.03f
+                val angles = listOf(0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
+                val rayCoords = angles.map { deg ->
+                    val rad = Math.toRadians(deg)
+                    val c = kotlin.math.cos(rad).toFloat()
+                    val s = kotlin.math.sin(rad).toFloat()
+                    Triple(
+                        Offset(center.x + c * rInner, center.y + s * rInner),
+                        Offset(center.x + c * rOuter, center.y + s * rOuter),
+                        if (deg % 90.0 == 0.0) 1.5f else 0.9f
+                    )
+                }
+                val dR = radius * 0.42f
+                val diamond = Path().apply {
+                    moveTo(center.x, center.y - dR)
+                    lineTo(center.x + dR, center.y)
+                    lineTo(center.x, center.y + dR)
+                    lineTo(center.x - dR, center.y)
+                    close()
+                }
+                val outerColor = CbPalette.BrassBright.copy(alpha = 0.14f)
+                val innerColor = CbPalette.BrassMid.copy(alpha = 0.09f)
+                val tickColor = CbPalette.BrassBright.copy(alpha = 0.19f)
+                val diamondColor = CbPalette.BrassBright.copy(alpha = 0.07f)
+                onDrawBehind {
+                    drawCircle(color = outerColor, radius = radius, center = center, style = outerStroke)
+                    drawCircle(color = innerColor, radius = radius * 0.86f, center = center, style = innerStroke)
+                    rayCoords.forEach { (start, end, sw) ->
+                        drawLine(color = tickColor, start = start, end = end, strokeWidth = sw, cap = StrokeCap.Round)
+                    }
+                    drawPath(path = diamond, color = diamondColor, style = diamondStroke)
+                }
+            }
+    )
 }
 
 /**

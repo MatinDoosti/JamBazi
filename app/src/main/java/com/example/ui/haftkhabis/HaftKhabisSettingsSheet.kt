@@ -50,11 +50,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.haftkhabis.HaftKhabisMode
+import com.example.ui.components.BuiltInPresetModeStrip
 import com.example.ui.session.ErrorMessageCard
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -132,6 +135,43 @@ fun HaftKhabisSettingsSheet(
                             HaftKhabisConfig.fromRawConfigMap(entries).onSuccess { config = it }
                         }
                     }
+                }
+                item(key = "hk_builtin_presets") {
+                    val builtInPresets = remember {
+                        listOf(
+                            BuiltInGamePreset(
+                                tier = GamePresetTier.QUICK,
+                                labelFa = "سریع",
+                                hintFa = "تک‌دستی ساده خانوادگی بدون پیچیدگی اضافه",
+                                configOverrides = HaftKhabisConfig(mode = HaftKhabisMode.FAMILY_SIMPLE, penaltyLimit = 0).toRawConfigMap()
+                            ),
+                            BuiltInGamePreset(
+                                tier = GamePresetTier.CLASSIC,
+                                labelFa = "کلاسیک",
+                                hintFa = "استاندارد ایرانی با انباشت ۷، پرش آس و سقف منفی ۱۰۰",
+                                configOverrides = HaftKhabisConfig(mode = HaftKhabisMode.STANDARD_IRANIAN, penaltyLimit = 100).toRawConfigMap()
+                            ),
+                            BuiltInGamePreset(
+                                tier = GamePresetTier.PRO,
+                                labelFa = "حرفه‌ای",
+                                hintFa = "امتیاز منفی چندراندی تا سقف ۱۵۰ با ضریب ۲× سرباز",
+                                configOverrides = HaftKhabisConfig(mode = HaftKhabisMode.NEGATIVE_POINTS, penaltyLimit = 150, turnTimerSeconds = 15).toRawConfigMap()
+                            )
+                        )
+                    }
+                    val selectedTier = when {
+                        config.mode == HaftKhabisMode.FAMILY_SIMPLE && config.penaltyLimit == 0 -> GamePresetTier.QUICK
+                        config.mode == HaftKhabisMode.STANDARD_IRANIAN && config.penaltyLimit == 100 -> GamePresetTier.CLASSIC
+                        config.mode == HaftKhabisMode.NEGATIVE_POINTS && config.penaltyLimit == 150 -> GamePresetTier.PRO
+                        else -> null
+                    }
+                    BuiltInPresetModeStrip(
+                        builtInPresets = builtInPresets,
+                        selectedTier = selectedTier,
+                        onSelect = { preset ->
+                            HaftKhabisConfig.fromRawConfigMap(preset.configOverrides).onSuccess { config = it }
+                        }
+                    )
                 }
                 item(key = "hk_mode_card") {
                     ElevatedCard(

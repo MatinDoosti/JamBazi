@@ -1388,6 +1388,8 @@ private fun LiveSessionScreenRoute(
         onCloseEsmFamilSettings = resolvedSessionViewModel::closeActiveGameSettings,
         onSaveEsmFamilConfig = resolvedSessionViewModel::saveEsmFamilConfig,
         onSaveDastehJoorConfig = resolvedSessionViewModel::saveDastehJoorConfig,
+        onSaveKahrobaConfig = resolvedSessionViewModel::saveKahrobaConfig,
+        onSaveTajerShahrConfig = resolvedSessionViewModel::saveTajerShahrConfig,
         onSaveTakhtehGachiConfig = resolvedSessionViewModel::saveTakhtehGachiConfig,
         onStartMatch = resolvedSessionViewModel::startMatch,
         onKickPlayer = resolvedSessionViewModel::kickPlayer,

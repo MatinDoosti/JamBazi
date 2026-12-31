@@ -109,6 +109,7 @@ import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
+import com.example.ui.components.ShockwaveRippleOverlay
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
@@ -2073,6 +2074,12 @@ fun ChaharBargGameplayScreen(
             RadialBurstEffectOverlay(
                 triggerKey = if (showSurBanner) surTriggerKey else null,
                 colors = listOf(SaffronGold, ChaharBargSurEmerald, PlayingCardIvoryFace)
+            )
+            ShockwaveRippleOverlay(
+                triggerKey = if (showSurBanner) surTriggerKey else null,
+                ringColor = SaffronGoldLight,
+                ringCount = 3,
+                durationMs = 620
             )
             TabletopEmoteOverlayLayer(
                 localPlayerId = localId,

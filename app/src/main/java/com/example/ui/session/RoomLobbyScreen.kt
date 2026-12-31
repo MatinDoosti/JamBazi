@@ -1005,6 +1005,8 @@ fun RoomLobbyScreen(
                         isChaharBarg -> "open_chahar_barg_settings_button"
                         isHaftKhabis -> "open_haft_khabis_settings_button"
                         isUno -> "open_uno_settings_button"
+                        isKahroba -> "open_kahroba_settings_button"
+                        isTajerShahr -> "open_tajer_shahr_settings_button"
                         isCodenames -> "open_codenames_settings_button"
                         isSpy -> "open_spy_settings_button"
                         isDotsAndBoxes -> "open_dots_and_boxes_settings_button"
@@ -1018,7 +1020,7 @@ fun RoomLobbyScreen(
                             maxPlayers = maxPlayers,
                             ruleChips = spotlightChips,
                             canEditSettings = canEditSettings,
-                            showRulesButton = !isSnakesAndLadders && !isSherYadetNare && !isTajerShahr,
+                            showRulesButton = !isSnakesAndLadders && !isSherYadetNare,
                             rulesButtonTestTag = rulesBtnTag,
                             onOpenGameSettings = onOpenGameSettings,
                             onChangeGameClick = if (availableGames.size > 1 && canEditSettings) {
