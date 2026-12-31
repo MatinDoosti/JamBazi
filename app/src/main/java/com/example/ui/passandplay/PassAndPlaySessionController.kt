@@ -162,6 +162,7 @@ class PassAndPlaySessionController {
     private var dabernaRunner: PassAndPlayDabernaRunner? = null
     private var kahrobaRunner: PassAndPlayKahrobaRunner? = null
     private var dastehJoorRunner: PassAndPlayDastehJoorRunner? = null
+    private var takhtehGachiRunner: PassAndPlayTakhtehGachiRunner? = null
     private var mafiaNarratorRunner: PassAndPlayMafiaNarratorRunner? = null
     private var isSoloAiMode: Boolean = false
     private var activeBotPlayerIds: Set<PlayerId> = emptySet()
@@ -1388,6 +1389,46 @@ class PassAndPlaySessionController {
             orderedPlayerIds = ids,
             rulesConfig = rulesConfig,
             onOutcome = ::applyOutcome
+        )
+        publishSnapshot()
+    }
+
+    fun startTakhtehGachiMatch(
+        playerNames: List<String>,
+        rulesConfig: com.example.game.takhtehgachi.TakhtehGachiConfig =
+            com.example.game.takhtehgachi.TakhtehGachiConfig(
+                mode = com.example.game.takhtehgachi.TakhtehGachiMode.TEAM_PASS_AND_PLAY
+            ),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        clearState()
+        val rawNames = sanitizePassAndPlayPlayerNames(playerNames)
+            .take(com.example.game.takhtehgachi.TakhtehGachiConstants.TEAM_MAX_PLAYERS)
+        val cleanNames = if (rawNames.size >= com.example.game.takhtehgachi.TakhtehGachiConstants.TEAM_MIN_PLAYERS) {
+            rawNames
+        } else {
+            listOf("آبی ۱", "طلایی ۱", "آبی ۲", "طلایی ۲")
+        }
+        activeGameId = com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("pnp-takhteh-gachi")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+        val ids = cleanNames.indices.map { PlayerId("tg_p${it + 1}") }
+        orderedPlayerIds = ids
+        playerNamesById = ids.zip(cleanNames).toMap()
+        participantSnapshots = ids.mapIndexed { idx, pid ->
+            pid to GameParticipantSnapshot(
+                playerId = pid,
+                displayName = cleanNames[idx],
+                joinOrder = idx.toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }.toMap()
+        takhtehGachiRunner = PassAndPlayTakhtehGachiRunner(
+            playerNames = cleanNames,
+            rawConfig = rulesConfig,
+            seed = seed
         )
         publishSnapshot()
     }
@@ -2980,6 +3021,60 @@ class PassAndPlaySessionController {
     fun dastehJoorSlappedOrder(): List<Int> =
         dastehJoorRunner?.multiTouchSlappedOrder.orEmpty()
 
+    fun takhtehGachiSelectWord(choiceIndex: Int): Boolean {
+        val ok = takhtehGachiRunner?.selectWord(choiceIndex) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiSwapWord(): Boolean {
+        val ok = takhtehGachiRunner?.swapWord() ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiCommitStroke(stroke: com.example.game.takhtehgachi.ChalkStroke): Boolean {
+        val ok = takhtehGachiRunner?.commitStroke(stroke) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiUndo(): Boolean {
+        val ok = takhtehGachiRunner?.undoStroke() ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiClear(): Boolean {
+        val ok = takhtehGachiRunner?.clearBoard() ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiMarkTeamResult(isCorrect: Boolean, isCheatAnnul: Boolean = false): Boolean {
+        val ok = takhtehGachiRunner?.markTeamResult(isCorrect, isCheatAnnul) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiStealGuess(isCorrect: Boolean): Boolean {
+        val ok = takhtehGachiRunner?.submitStealGuess(isCorrect) ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiAdvanceTurn(): Boolean {
+        val ok = takhtehGachiRunner?.advanceToNextTurn() ?: return false
+        publishSnapshot()
+        return ok
+    }
+
+    fun takhtehGachiChoices(): List<com.example.game.takhtehgachi.TakhtehGachiWord> =
+        takhtehGachiRunner?.currentChoices.orEmpty()
+
+    fun takhtehGachiActiveWord(): com.example.game.takhtehgachi.TakhtehGachiWord? =
+        takhtehGachiRunner?.activeDrawerWord()
+
     fun submitTriviaAnswer(questionIndex: Int, optionIndex: Int, elapsedMs: Long): Boolean {
         val ok = triviaRunner?.submitAnswer(questionIndex, optionIndex, elapsedMs) ?: return false
         publishSnapshot()
@@ -3121,6 +3216,9 @@ class PassAndPlaySessionController {
                 ?: RoutingDecision(defaultPid)
             DastehJoorConstants.GAME_ID -> dastehJoorRunner?.computeRouting()?.toDecision()
                 ?: RoutingDecision(defaultPid)
+            com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID ->
+                takhtehGachiRunner?.computeRouting()?.let { RoutingDecision(it.first) }
+                    ?: RoutingDecision(defaultPid)
             else -> RoutingDecision(defaultPid)
         }
     }
@@ -3392,6 +3490,9 @@ class PassAndPlaySessionController {
                 val viewer = if (runner.isSoloMode) runner.humanPlayerId else runner.state.activePlayerId
                 if (viewer != null) runner.localHandFor(viewer) else emptyList()
             }.orEmpty(),
+            activeTakhtehGachiState = takhtehGachiRunner?.state,
+            localTakhtehGachiChoices = takhtehGachiRunner?.currentChoices.orEmpty(),
+            localTakhtehGachiActiveWord = takhtehGachiRunner?.activeDrawerWord(),
             activeTriviaState = triviaRunner?.let { runner ->
                 if (runner.isSoloMode) {
                     runner.state.redactedForViewer(runner.humanPlayerId)
@@ -3518,6 +3619,7 @@ class PassAndPlaySessionController {
         dabernaRunner = null
         kahrobaRunner = null
         dastehJoorRunner = null
+        takhtehGachiRunner = null
         mafiaNarratorRunner = null
         isSoloAiMode = false
         activeBotPlayerIds = emptySet()

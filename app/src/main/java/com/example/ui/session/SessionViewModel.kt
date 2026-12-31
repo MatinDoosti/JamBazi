@@ -121,6 +121,7 @@ data class SessionScreenUiState(
     val showYogiSettingsSheet: Boolean = false,
     val showMenschSettingsSheet: Boolean = false,
     val showDastehJoorSettingsSheet: Boolean = false,
+    val showTakhtehGachiSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
@@ -812,7 +813,8 @@ class SessionViewModel(
                 showKhafashiSettingsSheet = selectedGameId == KhafashiConstants.GAME_ID,
                 showYogiSettingsSheet = selectedGameId == YogiConstants.GAME_ID,
                 showMenschSettingsSheet = selectedGameId == MenschConstants.GAME_ID,
-                showDastehJoorSettingsSheet = selectedGameId == com.example.game.dastehjoor.DastehJoorConstants.GAME_ID
+                showDastehJoorSettingsSheet = selectedGameId == com.example.game.dastehjoor.DastehJoorConstants.GAME_ID,
+                showTakhtehGachiSettingsSheet = selectedGameId == com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID
             )
         }
     }
@@ -832,7 +834,8 @@ class SessionViewModel(
                 showKhafashiSettingsSheet = false,
                 showYogiSettingsSheet = false,
                 showMenschSettingsSheet = false,
-                showDastehJoorSettingsSheet = false
+                showDastehJoorSettingsSheet = false,
+                showTakhtehGachiSettingsSheet = false
             )
         }
     }
@@ -865,6 +868,7 @@ class SessionViewModel(
                     _uiState.update {
                         it.copy(
                             showDastehJoorSettingsSheet = false,
+                showTakhtehGachiSettingsSheet = false,
                             localErrorFa = null,
                             statusMessageFa = "تنظیمات «دسته‌جور» در اتاق ثبت شد."
                         )
@@ -2259,6 +2263,87 @@ class SessionViewModel(
 
     fun slapDastehJoorHand(raceEpoch: Int, localReactionMs: Long, clientClaimedAtMs: Long) =
         launchDastehJoorAction { sessionGateway.slapDastehJoorHand(raceEpoch, localReactionMs, clientClaimedAtMs) }
+
+    fun saveTakhtehGachiConfig(config: com.example.game.takhtehgachi.TakhtehGachiConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val merged = existingSettings.copy(
+            selectedGameId = com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID,
+            maxPlayers = existingSettings.maxPlayers.coerceIn(
+                com.example.game.takhtehgachi.TakhtehGachiConstants.MIN_PLAYERS,
+                com.example.game.takhtehgachi.TakhtehGachiConstants.MAX_PLAYERS
+            ),
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            sessionGateway.updateLobbySettings(merged)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            showTakhtehGachiSettingsSheet = false,
+                            localErrorFa = null,
+                            statusMessageFa = "تنظیمات «تخته گچی» در اتاق ثبت شد."
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(localErrorFa = err.message ?: "خطا در ذخیره تنظیمات تخته گچی.") }
+                }
+        }
+    }
+
+    private fun launchTakhtehGachiAction(block: suspend () -> Result<Unit>) {
+        viewModelScope.launch {
+            val res = block()
+            if (res.isFailure) {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در اجرای فرمان تخته گچی.")
+                }
+            }
+        }
+    }
+
+    fun selectTakhtehGachiWord(choiceIndex: Int) =
+        launchTakhtehGachiAction { sessionGateway.selectTakhtehGachiWord(choiceIndex) }
+
+    fun swapTakhtehGachiWord() =
+        launchTakhtehGachiAction { sessionGateway.swapTakhtehGachiWord() }
+
+    fun broadcastTakhtehGachiLiveStroke(
+        colorIndex: Int,
+        widthIndex: Int,
+        isEraser: Boolean,
+        points: List<com.example.game.takhtehgachi.ChalkPoint>,
+        isStrokeEnd: Boolean
+    ) {
+        viewModelScope.launch {
+            sessionGateway.broadcastTakhtehGachiLiveStroke(colorIndex, widthIndex, isEraser, points, isStrokeEnd)
+        }
+    }
+
+    fun commitTakhtehGachiStrokeBatch(strokes: List<com.example.game.takhtehgachi.ChalkStroke>) =
+        launchTakhtehGachiAction { sessionGateway.commitTakhtehGachiStrokeBatch(strokes) }
+
+    fun undoTakhtehGachiStroke() =
+        launchTakhtehGachiAction { sessionGateway.undoTakhtehGachiStroke() }
+
+    fun clearTakhtehGachiBoard() =
+        launchTakhtehGachiAction { sessionGateway.clearTakhtehGachiBoard() }
+
+    fun submitTakhtehGachiGuess(rawGuess: String) =
+        launchTakhtehGachiAction { sessionGateway.submitTakhtehGachiGuess(rawGuess) }
+
+    fun castTakhtehGachiCheatVote() =
+        launchTakhtehGachiAction { sessionGateway.castTakhtehGachiCheatVote() }
+
+    fun markTakhtehGachiTeamResult(isCorrect: Boolean, isCheatAnnul: Boolean = false) =
+        launchTakhtehGachiAction { sessionGateway.markTakhtehGachiTeamResult(isCorrect, isCheatAnnul) }
+
+    fun submitTakhtehGachiStealGuess(isCorrect: Boolean) =
+        launchTakhtehGachiAction { sessionGateway.submitTakhtehGachiStealGuess(isCorrect) }
 
     private fun launchTriviaAction(block: suspend () -> Result<Unit>) {
         viewModelScope.launch {

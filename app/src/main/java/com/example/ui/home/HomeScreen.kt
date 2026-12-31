@@ -183,6 +183,7 @@ private val HOME_POPULARITY_ORDER: List<String> = listOf(
     GolYaPoochConstants.GAME_ID,
     DabernaConstants.GAME_ID,
     DastehJoorConstants.GAME_ID,
+    com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID,
     KahrobaConstants.GAME_ID,
     SherYadetNareConstants.GAME_ID,
     PantomimeConstants.GAME_ID,

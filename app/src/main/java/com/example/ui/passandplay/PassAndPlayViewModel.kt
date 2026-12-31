@@ -486,6 +486,22 @@ class PassAndPlayViewModel(
         savedStateHandle[KEY_LAST_GAME_ID] = DastehJoorConstants.GAME_ID
     }
 
+    fun startTakhtehGachiMatch(
+        playerNames: List<String>,
+        rulesConfig: com.example.game.takhtehgachi.TakhtehGachiConfig =
+            com.example.game.takhtehgachi.TakhtehGachiConfig(
+                mode = com.example.game.takhtehgachi.TakhtehGachiMode.TEAM_PASS_AND_PLAY
+            ),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        controller.startTakhtehGachiMatch(
+            playerNames = playerNames,
+            rulesConfig = rulesConfig,
+            seed = seed
+        )
+        savedStateHandle[KEY_LAST_GAME_ID] = com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID
+    }
+
     fun startSoloDastehJoorMatch(
         botCount: Int = 4,
         rulesConfig: DastehJoorConfig = DastehJoorConfig(),

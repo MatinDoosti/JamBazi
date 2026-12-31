@@ -103,6 +103,7 @@ import com.example.ui.session.TriviaLanActions
 import com.example.ui.session.GolYaPoochLanActions
 import com.example.ui.session.DabernaLanActions
 import com.example.ui.session.DastehJoorLanActions
+import com.example.ui.session.TakhtehGachiLanActions
 import com.example.ui.session.KahrobaLanActions
 import com.example.ui.session.FootballLanActions
 import com.example.ui.session.ChessLanActions
@@ -1288,6 +1289,14 @@ fun AppRoot(
                         rulesConfig = config
                     )
                 },
+                onStartTakhtehGachiMatch = { playerNames, config ->
+                    selectedPassAndPlayGameId = null
+                    showPassAndPlaySetupQuickSettings = false
+                    resolvedPassAndPlayViewModel.startTakhtehGachiMatch(
+                        playerNames = playerNames,
+                        rulesConfig = config
+                    )
+                },
                 onOpenQuickSettings = { showPassAndPlaySetupQuickSettings = true },
                 savedRosters = homeState.savedPartyRosters,
                 onSaveRoster = resolvedHomeViewModel::onSavePartyRoster
@@ -1379,6 +1388,7 @@ private fun LiveSessionScreenRoute(
         onCloseEsmFamilSettings = resolvedSessionViewModel::closeActiveGameSettings,
         onSaveEsmFamilConfig = resolvedSessionViewModel::saveEsmFamilConfig,
         onSaveDastehJoorConfig = resolvedSessionViewModel::saveDastehJoorConfig,
+        onSaveTakhtehGachiConfig = resolvedSessionViewModel::saveTakhtehGachiConfig,
         onStartMatch = resolvedSessionViewModel::startMatch,
         onKickPlayer = resolvedSessionViewModel::kickPlayer,
         onTransferHost = resolvedSessionViewModel::transferHumanHost,
@@ -1510,6 +1520,7 @@ private fun LiveSessionScreenRoute(
         dabernaActions = remember(resolvedSessionViewModel) { buildDabernaLanActions(resolvedSessionViewModel) },
         kahrobaActions = remember(resolvedSessionViewModel) { buildKahrobaLanActions(resolvedSessionViewModel) },
         dastehJoorActions = remember(resolvedSessionViewModel) { buildDastehJoorLanActions(resolvedSessionViewModel) },
+        takhtehGachiActions = remember(resolvedSessionViewModel) { buildTakhtehGachiLanActions(resolvedSessionViewModel) },
         onSaveGamePreset = resolvedSessionViewModel::saveGameConfigPreset,
         onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset,
         isChatSheetOpen = sessionState.isChatSheetOpen,
@@ -1636,4 +1647,18 @@ private fun buildDastehJoorLanActions(vm: SessionViewModel): DastehJoorLanAction
         onPassCard = vm::passDastehJoorCard,
         onClaimHand = vm::claimDastehJoorHand,
         onSlapHand = vm::slapDastehJoorHand
+    )
+
+private fun buildTakhtehGachiLanActions(vm: SessionViewModel): TakhtehGachiLanActions =
+    TakhtehGachiLanActions(
+        onSelectWord = vm::selectTakhtehGachiWord,
+        onSwapWord = vm::swapTakhtehGachiWord,
+        onLiveStrokeChunk = vm::broadcastTakhtehGachiLiveStroke,
+        onCommitStroke = { stroke -> vm.commitTakhtehGachiStrokeBatch(listOf(stroke)) },
+        onUndo = vm::undoTakhtehGachiStroke,
+        onClear = vm::clearTakhtehGachiBoard,
+        onSubmitGuess = vm::submitTakhtehGachiGuess,
+        onCheatVote = vm::castTakhtehGachiCheatVote,
+        onMarkTeamResult = vm::markTakhtehGachiTeamResult,
+        onStealGuess = vm::submitTakhtehGachiStealGuess
     )

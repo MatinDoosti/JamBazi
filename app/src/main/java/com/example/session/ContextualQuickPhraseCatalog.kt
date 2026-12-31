@@ -7,6 +7,7 @@ import com.example.game.chess.ChessConstants
 import com.example.game.codenames.CodenamesConstants
 import com.example.game.daberna.DabernaConstants
 import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.takhtehgachi.TakhtehGachiConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.esmfamil.EsmFamilConstants
 import com.example.game.football.FootballConstants
@@ -124,6 +125,7 @@ object ContextualQuickPhraseCatalog {
 
         EsmFamilConstants.GAME_ID,
         PantomimeConstants.GAME_ID,
+        TakhtehGachiConstants.GAME_ID,
         TriviaConstants.GAME_ID,
         SherYadetNareConstants.GAME_ID,
         KhafashiConstants.GAME_ID,

@@ -140,6 +140,8 @@ import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaRulesConfig
 import com.example.game.dastehjoor.DastehJoorConfig
 import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.takhtehgachi.TakhtehGachiConfig
+import com.example.game.takhtehgachi.TakhtehGachiConstants
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaRulesConfig
 import com.example.game.trivia.TriviaConstants
@@ -942,6 +944,11 @@ fun RoomLobbyScreen(
                         DastehJoorConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
                             .getOrElse { DastehJoorConfig() }
                     }
+                    val isTakhtehGachi = selectedGameId == TakhtehGachiConstants.GAME_ID
+                    val takhtehGachiConfig = remember(room.settings?.customOptions) {
+                        TakhtehGachiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                            .getOrElse { TakhtehGachiConfig() }
+                    }
                     val isTrivia = selectedGameId == TriviaConstants.GAME_ID
                     val triviaConfig = remember(room.settings?.customOptions) {
                         TriviaRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -957,6 +964,7 @@ fun RoomLobbyScreen(
                         isDaberna -> "دبرنا"
                         isKahroba -> "کهربا"
                         isDastehJoor -> "دسته‌جور"
+                        isTakhtehGachi -> "تخته گچی"
                         isTrivia -> "اطلاعات عمومی"
                         isSherYadetNare -> "شعر یادت نره"
                         isSnakesAndLadders -> "مار و پله"
@@ -1083,6 +1091,14 @@ fun RoomLobbyScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.testTag("lobby_dasteh_joor_summary")
+                                            )
+                                        }
+                                        isTakhtehGachi -> {
+                                            Text(
+                                                text = "${takhtehGachiConfig.mode.titleFa} • ${PersianDigits.format(takhtehGachiConfig.drawDurationSec)}ث • ${PersianDigits.format(takhtehGachiConfig.turnsPerPlayer)} نوبت • ${takhtehGachiConfig.boardTheme.titleFa}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_takhteh_gachi_summary")
                                             )
                                         }
                                         isTrivia -> {

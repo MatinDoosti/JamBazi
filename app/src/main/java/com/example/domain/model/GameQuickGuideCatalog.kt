@@ -28,7 +28,8 @@ enum class GuideVisualKind {
     GOL_YA_POOCH_HANDS,
     DABERNA_LOTTO_BOARD,
     KAHROBA_GEM_MARKET,
-    DASTEH_JOOR_SLAP_STACK
+    DASTEH_JOOR_SLAP_STACK,
+    TAKHTEH_GACHI_CHALKBOARD
 }
 
 /**
@@ -1160,6 +1161,48 @@ object GameQuickGuideCatalog {
                 ),
                 correctOptionIndex = 0,
                 explanationFa = "در دسته‌جور هیچ راهنمای خودکار یا لرزشی وجود ندارد و حواس‌جمع بودن کلید برد است!"
+            )
+        ),
+        GameQuickGuide(
+            gameId = "takhteh_gachi",
+            titleFa = "تخته گچی",
+            estimatedReadSeconds = 20,
+            goalFa = "از میان ۳ واژه مهروموم‌شده (آسان ۱ / متوسط ۲ / سخت ۳) یکی را روی تخته گچی بکش تا هم‌تیمی‌ها یا بقیه قبل از پایان زمان حدس بزنند!",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "هدف",
+                    titleFa = "نقاشی بدون نوشتن حرف و عدد",
+                    summaryFa = "در شروع هر نوبت فقط شما ۳ واژه پیشنهادی را می‌بینید. با گچ‌های رنگی بکشید؛ نوشتن حروف یا اعداد تقلب است و با رای اکثریت باطل می‌شود!",
+                    concreteExampleFa = "می‌توانید فقط ۱ بار واژه را تعویض کنید اما ۱۰ ثانیه از زمان کم می‌شود.",
+                    visualKind = GuideVisualKind.TAKHTEH_GACHI_CHALKBOARD
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "نوبت تو",
+                    titleFa = "حدس ضدنشت و راهنمای ثانیه ۳۰",
+                    summaryFa = "در حالت انفرادی روی گوشی تایپ کنید؛ حدس درست یا نزدیک («نزدیک شدی!») هرگز در چت عمومی لو نمی‌رود! در ثانیه ۳۰ یک حرف راهنما آشکار می‌شود.",
+                    concreteExampleFa = "در حالت تیمی اگر زمان تمام شود، تیم حریف ۱۰ ثانیه فرصت سرقت دارد.",
+                    visualKind = GuideVisualKind.TAKHTEH_GACHI_CHALKBOARD
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "راز برد",
+                    titleFa = "امتیاز ۱۰/۸/۶/۵ و جایزه پیکاسو",
+                    summaryFa = "در انفرادی نفرات اول تا چهارم به ترتیب ۱۰، ۸، ۶ و ۵ امتیاز می‌گیرند و نقاش به ازای هر حدس درست ۲+ امتیاز جایزه دارد!",
+                    concreteExampleFa = "تخته سبز کلاسیک یا مشکی مدرن را هر لحظه از تنظیمات عوض کنید.",
+                    visualKind = GuideVisualKind.TAKHTEH_GACHI_CHALKBOARD
+                )
+            ),
+            proTipFa = "اول شکل کلی و بزرگ واژه را با گچ سفید بکشید و بعد جزئیات کلیدی را با گچ رنگی پررنگ کنید!",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر حدس یک بازیکن خیلی نزدیک به جواب باشد چه اتفاقی می‌افتد؟",
+                optionsFa = listOf(
+                    "فقط روی گوشی خودش «نزدیک شدی!» نشان داده می‌شود و لو نمی‌رود",
+                    "در چت عمومی برای همه ارسال می‌شود"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "موتور ضدنشت فارسی حدس‌های درست و نزدیک را کاملاً مخفی نگه می‌دارد."
             )
         )
     )

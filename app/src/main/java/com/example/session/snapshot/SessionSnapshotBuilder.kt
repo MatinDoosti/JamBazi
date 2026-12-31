@@ -7,6 +7,9 @@ import com.example.game.golyapooch.GolYaPoochMatchState
 import com.example.game.daberna.DabernaMatchState
 import com.example.game.dastehjoor.DastehJoorCardInstance
 import com.example.game.dastehjoor.DastehJoorState
+import com.example.game.takhtehgachi.ChalkStroke
+import com.example.game.takhtehgachi.TakhtehGachiState
+import com.example.game.takhtehgachi.TakhtehGachiWord
 import com.example.game.kahroba.KahrobaMatchState
 import com.example.game.football.FootballMatchState
 import com.example.game.chaharbarg.ChaharBargLocalCardEntry
@@ -114,6 +117,11 @@ data class SessionSnapshotInput(
     val activeKahrobaState: KahrobaMatchState? = null,
     val activeDastehJoorState: DastehJoorState? = null,
     val localDastehJoorHand: List<DastehJoorCardInstance> = emptyList(),
+    val activeTakhtehGachiState: TakhtehGachiState? = null,
+    val localTakhtehGachiChoices: List<TakhtehGachiWord> = emptyList(),
+    val localTakhtehGachiActiveWord: TakhtehGachiWord? = null,
+    val localTakhtehGachiLiveStroke: ChalkStroke? = null,
+    val localTakhtehGachiCloseHintSeq: Int = 0,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,
@@ -203,6 +211,11 @@ object SessionSnapshotBuilder {
             activeKahrobaState = input.activeKahrobaState?.redactedForViewer(input.localPlayerId),
             activeDastehJoorState = input.activeDastehJoorState?.redactedForViewer(input.localPlayerId),
             localDastehJoorHand = input.localDastehJoorHand,
+            activeTakhtehGachiState = input.activeTakhtehGachiState?.redactedForViewer(input.localPlayerId),
+            localTakhtehGachiChoices = input.localTakhtehGachiChoices,
+            localTakhtehGachiActiveWord = input.localTakhtehGachiActiveWord,
+            localTakhtehGachiLiveStroke = input.localTakhtehGachiLiveStroke,
+            localTakhtehGachiCloseHintSeq = input.localTakhtehGachiCloseHintSeq,
             verifiedHpkeKeyCount = input.verifiedHpkeKeyCount,
             localDraftSnapshot = input.localDraftSnapshot,
             technicalRaftLeaderId = input.technicalRaftLeaderId,

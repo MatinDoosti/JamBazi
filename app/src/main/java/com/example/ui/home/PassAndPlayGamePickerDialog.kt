@@ -350,6 +350,12 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         mode = PassAndPlayMode.TABLETOP_TURN_BASED,
         descriptionFa = "دسته‌جور روی یک گوشی: پاس کارت با پرده حریم خصوصی و صفحه اسلپ شعاعی چندلمسی برای ضربه هم‌زمان ۳ تا ۸ دوست!",
         icon = Icons.Filled.Style
+    ),
+    buildPassAndPlayOption(
+        gameId = com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "تخته گچی روی یک گوشی: حالت تیمی ۴ تا ۱۲ نفر با گچ‌های رنگی، انتخاب واژه محرمانه و فرصت سرقت ۱۰ ثانیه‌ای!",
+        icon = Icons.Filled.GridOn
     )
 )
 
@@ -609,7 +615,8 @@ fun PassAndPlaySetupSheet(
     onStartGolYaPoochMatch: ((playerNames: List<String>, config: GolYaPoochRulesConfig) -> Unit)? = null,
     onStartDabernaMatch: ((playerNames: List<String>, config: DabernaRulesConfig) -> Unit)? = null,
     onStartKahrobaMatch: ((playerNames: List<String>, config: KahrobaRulesConfig) -> Unit)? = null,
-    onStartDastehJoorMatch: ((playerNames: List<String>, config: DastehJoorConfig) -> Unit)? = null
+    onStartDastehJoorMatch: ((playerNames: List<String>, config: DastehJoorConfig) -> Unit)? = null,
+    onStartTakhtehGachiMatch: ((playerNames: List<String>, config: com.example.game.takhtehgachi.TakhtehGachiConfig) -> Unit)? = null
 ) {
     val option = remember(gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == gameId }
@@ -1750,6 +1757,15 @@ fun PassAndPlaySetupSheet(
                                 onStartDastehJoorMatch(
                                     sanitizedNames,
                                     DastehJoorConfig(mode = DastehJoorMode.CLASSIC, totalRounds = 5)
+                                )
+                            } else if (option.gameId == com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID &&
+                                onStartTakhtehGachiMatch != null
+                            ) {
+                                onStartTakhtehGachiMatch(
+                                    sanitizedNames,
+                                    com.example.game.takhtehgachi.TakhtehGachiConfig(
+                                        mode = com.example.game.takhtehgachi.TakhtehGachiMode.TEAM_PASS_AND_PLAY
+                                    )
                                 )
                             } else if (option.gameId == TriviaConstants.GAME_ID &&
                                 onStartTriviaMatch != null

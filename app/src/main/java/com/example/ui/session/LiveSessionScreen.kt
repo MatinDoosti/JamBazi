@@ -220,6 +220,19 @@ data class DastehJoorLanActions(
     val onSlapHand: (raceEpoch: Int, localReactionMs: Long, clientClaimedAtMs: Long) -> Unit = { _, _, _ -> }
 )
 
+data class TakhtehGachiLanActions(
+    val onSelectWord: (Int) -> Unit = {},
+    val onSwapWord: () -> Unit = {},
+    val onLiveStrokeChunk: (Int, Int, Boolean, List<com.example.game.takhtehgachi.ChalkPoint>, Boolean) -> Unit = { _, _, _, _, _ -> },
+    val onCommitStroke: (com.example.game.takhtehgachi.ChalkStroke) -> Unit = {},
+    val onUndo: () -> Unit = {},
+    val onClear: () -> Unit = {},
+    val onSubmitGuess: (String) -> Unit = {},
+    val onCheatVote: () -> Unit = {},
+    val onMarkTeamResult: (isCorrect: Boolean, isCheatAnnul: Boolean) -> Unit = { _, _ -> },
+    val onStealGuess: (isCorrect: Boolean) -> Unit = {}
+)
+
 data class TriviaLanActions(
     val onSubmitAnswer: (questionIndex: Int, optionIndex: Int, elapsedMs: Long) -> Unit = { _, _, _ -> },
     val onUseLifeline: (com.example.game.trivia.TriviaLifeline) -> Unit = {},
@@ -269,6 +282,7 @@ fun LiveSessionScreen(
     onCloseEsmFamilSettings: () -> Unit,
     onSaveEsmFamilConfig: (EsmFamilConfig) -> Unit,
     onSaveDastehJoorConfig: (com.example.game.dastehjoor.DastehJoorConfig) -> Unit = {},
+    onSaveTakhtehGachiConfig: (com.example.game.takhtehgachi.TakhtehGachiConfig) -> Unit = {},
     onStartMatch: () -> Unit,
     onKickPlayer: (PlayerId) -> Unit,
     onTransferHost: (PlayerId) -> Unit,
@@ -391,6 +405,7 @@ fun LiveSessionScreen(
     dabernaActions: DabernaLanActions = DabernaLanActions(),
     kahrobaActions: KahrobaLanActions = KahrobaLanActions(),
     dastehJoorActions: DastehJoorLanActions = DastehJoorLanActions(),
+    takhtehGachiActions: TakhtehGachiLanActions = TakhtehGachiLanActions(),
     triviaActions: TriviaLanActions = TriviaLanActions(),
     onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
     onDeleteGamePreset: ((Long) -> Unit)? = null,
@@ -474,6 +489,7 @@ fun LiveSessionScreen(
     val dabernaState = snapshot.activeDabernaState
     val kahrobaState = snapshot.activeKahrobaState
     val dastehJoorState = snapshot.activeDastehJoorState
+    val takhtehGachiState = snapshot.activeTakhtehGachiState
 
     val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
@@ -545,7 +561,8 @@ fun LiveSessionScreen(
         golYaPoochState?.phase == com.example.game.golyapooch.GolYaPoochPhase.MATCH_FINISHED ||
         dabernaState?.phase == com.example.game.daberna.DabernaPhase.MATCH_FINISHED ||
         kahrobaState?.phase == com.example.game.kahroba.KahrobaPhase.MATCH_FINISHED ||
-        dastehJoorState?.phase == com.example.game.dastehjoor.DastehJoorPhase.MATCH_FINISHED
+        dastehJoorState?.phase == com.example.game.dastehjoor.DastehJoorPhase.MATCH_FINISHED ||
+        takhtehGachiState?.phase == com.example.game.takhtehgachi.TakhtehGachiPhase.MATCH_FINISHED
         )
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -805,6 +822,16 @@ fun LiveSessionScreen(
             ),
             onApply = onSaveDastehJoorConfig,
             onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showTakhtehGachiSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.takhtehgachi.TakhtehGachiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.takhtehgachi.TakhtehGachiConfig() }
+        }
+        com.example.ui.takhtehgachi.TakhtehGachiSettingsSheet(
+            initialConfig = currentConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            onSave = onSaveTakhtehGachiConfig
         )
     } else if (room.phase == RoomPhase.IN_MATCH && menschState != null) {
         when (menschState.phase) {
@@ -1085,6 +1112,38 @@ fun LiveSessionScreen(
             onPassCard = dastehJoorActions.onPassCard,
             onClaimHand = dastehJoorActions.onClaimHand,
             onSlapHand = dastehJoorActions.onSlapHand,
+            modifier = modifier
+        )
+    } else if (room.phase == RoomPhase.IN_MATCH && takhtehGachiState != null) {
+        val remMs = when (takhtehGachiState.phase) {
+            com.example.game.takhtehgachi.TakhtehGachiPhase.WORD_SELECTION ->
+                snapshot.syncedTimerRemainingMsByKey[com.example.session.SyncedTimerKeys.TAKHTEH_GACHI_SELECT] ?: 15_000L
+            com.example.game.takhtehgachi.TakhtehGachiPhase.STEAL_WINDOW ->
+                snapshot.syncedTimerRemainingMsByKey[com.example.session.SyncedTimerKeys.TAKHTEH_GACHI_STEAL] ?: 10_000L
+            else ->
+                snapshot.syncedTimerRemainingMsByKey[com.example.session.SyncedTimerKeys.TAKHTEH_GACHI_DRAW]
+                    ?: takhtehGachiState.drawDurationEffectiveMs
+        }
+        com.example.ui.takhtehgachi.TakhtehGachiGameplayScreen(
+            state = takhtehGachiState,
+            localPlayerId = snapshot.localPlayerId,
+            localChoices = snapshot.localTakhtehGachiChoices,
+            localActiveWord = snapshot.localTakhtehGachiActiveWord,
+            remoteLiveStroke = snapshot.localTakhtehGachiLiveStroke,
+            closeHintSeq = snapshot.localTakhtehGachiCloseHintSeq,
+            remainingMs = remMs,
+            actions = com.example.ui.takhtehgachi.TakhtehGachiLanActions(
+                onSelectWord = takhtehGachiActions.onSelectWord,
+                onSwapWord = takhtehGachiActions.onSwapWord,
+                onLiveStrokeChunk = takhtehGachiActions.onLiveStrokeChunk,
+                onCommitStroke = takhtehGachiActions.onCommitStroke,
+                onUndo = takhtehGachiActions.onUndo,
+                onClear = takhtehGachiActions.onClear,
+                onSubmitGuess = takhtehGachiActions.onSubmitGuess,
+                onCheatVote = takhtehGachiActions.onCheatVote,
+                onMarkTeamResult = takhtehGachiActions.onMarkTeamResult,
+                onStealGuess = takhtehGachiActions.onStealGuess
+            ),
             modifier = modifier
         )
     } else if (room.phase == RoomPhase.IN_MATCH && bluffState != null) {

@@ -15,8 +15,8 @@ class GameRegistryTest {
         assertTrue(emptyRegistry.catalogGames().isEmpty())
 
         val prodRegistry = DefaultGameRegistry.create()
-        assertEquals(25, prodRegistry.allVerifiedPlugins().size)
-        assertEquals(25, prodRegistry.catalogGames().size)
+        assertEquals(26, prodRegistry.allVerifiedPlugins().size)
+        assertEquals(26, prodRegistry.catalogGames().size)
         val byId = prodRegistry.catalogGames().associateBy { it.id }
         val hokm = byId.getValue("hokm")
         assertEquals("حکم", hokm.titleFa)
@@ -158,6 +158,15 @@ class GameRegistryTest {
         assertEquals(8, dastehJoor.playerLimit.maxPlayers)
         assertTrue(PluginCapability.HIDDEN_INFORMATION in dastehJoor.capabilities)
         assertTrue(PluginCapability.TIMED_PHASES in dastehJoor.capabilities)
+        val takhtehGachi = requireNotNull(byId["takhteh_gachi"])
+        assertEquals("تخته گچی", takhtehGachi.titleFa)
+        assertEquals(PluginReleaseStatus.PRODUCTION_READY, takhtehGachi.releaseStatus)
+        assertEquals(GameCategory.PARTY_ACTION, takhtehGachi.category)
+        assertEquals(3, takhtehGachi.playerLimit.minPlayers)
+        assertEquals(12, takhtehGachi.playerLimit.maxPlayers)
+        assertTrue(PluginCapability.HIDDEN_INFORMATION in takhtehGachi.capabilities)
+        assertTrue(PluginCapability.TIMED_PHASES in takhtehGachi.capabilities)
+        assertTrue(PluginCapability.TEAMS in takhtehGachi.capabilities)
     }
 
     @Test

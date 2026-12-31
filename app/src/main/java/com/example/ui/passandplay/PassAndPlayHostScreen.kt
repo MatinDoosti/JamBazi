@@ -1989,6 +1989,36 @@ private fun PassAndPlayGameContent(
                 )
             }
         }
+        com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID -> {
+            val state = snapshot.activeTakhtehGachiState ?: return
+            LaunchedEffect(state.phase, state.turnNumber) {
+                if (state.phase == com.example.game.takhtehgachi.TakhtehGachiPhase.TURN_RESULTS) {
+                    kotlinx.coroutines.delay(3_200L)
+                    controller.takhtehGachiAdvanceTurn()
+                }
+            }
+            com.example.ui.takhtehgachi.TakhtehGachiGameplayScreen(
+                state = state,
+                localPlayerId = state.drawerPlayerId,
+                localChoices = controller.takhtehGachiChoices(),
+                localActiveWord = controller.takhtehGachiActiveWord(),
+                remoteLiveStroke = null,
+                closeHintSeq = 0,
+                remainingMs = state.drawDurationEffectiveMs,
+                actions = com.example.ui.takhtehgachi.TakhtehGachiLanActions(
+                    onSelectWord = { controller.takhtehGachiSelectWord(it) },
+                    onSwapWord = { controller.takhtehGachiSwapWord() },
+                    onLiveStrokeChunk = { _, _, _, _, _ -> },
+                    onCommitStroke = { controller.takhtehGachiCommitStroke(it) },
+                    onUndo = { controller.takhtehGachiUndo() },
+                    onClear = { controller.takhtehGachiClear() },
+                    onSubmitGuess = {},
+                    onCheatVote = { controller.takhtehGachiMarkTeamResult(false, true) },
+                    onMarkTeamResult = { ok, cheat -> controller.takhtehGachiMarkTeamResult(ok, cheat) },
+                    onStealGuess = { ok -> controller.takhtehGachiStealGuess(ok) }
+                )
+            )
+        }
         BluffConstants.GAME_ID -> {
             val state = snapshot.activeBluffState ?: return
             val isFinished = state.phase == BluffPhase.MATCH_FINISHED

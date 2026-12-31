@@ -37,6 +37,11 @@ import com.example.game.dastehjoor.DastehJoorCardInstance
 import com.example.game.dastehjoor.DastehJoorDealer
 import com.example.game.dastehjoor.DastehJoorState
 import com.example.game.dastehjoor.DastehJoorStateMachine
+import com.example.game.takhtehgachi.ChalkStroke
+import com.example.game.takhtehgachi.TakhtehGachiState
+import com.example.game.takhtehgachi.TakhtehGachiStrokeCodec
+import com.example.game.takhtehgachi.TakhtehGachiWordBank
+import com.example.game.takhtehgachi.TakhtehGachiWordSealer
 import com.example.game.kahroba.KahrobaCommand
 import com.example.game.kahroba.KahrobaGem
 import com.example.game.kahroba.KahrobaMatchState
@@ -127,6 +132,7 @@ import com.example.session.games.lifecycle.BluffLifecycleDriver
 import com.example.session.games.lifecycle.GolYaPoochLifecycleDriver
 import com.example.session.games.lifecycle.DabernaLifecycleDriver
 import com.example.session.games.lifecycle.DastehJoorLifecycleDriver
+import com.example.session.games.lifecycle.TakhtehGachiLifecycleDriver
 import com.example.session.games.lifecycle.KahrobaLifecycleDriver
 import com.example.session.games.lifecycle.TriviaLifecycleDriver
 import com.example.session.games.lifecycle.FootballLifecycleDriver
@@ -263,6 +269,7 @@ class LiveSessionRuntimeController(
         dealerKhafashiSecrets.clear()
         dealerSnakesSeeds.clear()
         dastehJoorDriver.clearSecrets()
+        takhtehGachiDriver.clearSecrets()
     }
     private fun activeMatchSecretKey(): String? {
         val roomId = activeRoomId ?: return null
@@ -355,6 +362,7 @@ class LiveSessionRuntimeController(
     private val dabernaDriver = DabernaLifecycleDriver(botCoordinator)
     private val kahrobaDriver = KahrobaLifecycleDriver(botCoordinator)
     private val dastehJoorDriver = DastehJoorLifecycleDriver(botCoordinator)
+    private val takhtehGachiDriver = TakhtehGachiLifecycleDriver(botCoordinator)
     private val menschDriver = MenschLifecycleDriver(botCoordinator)
     private val unoDriver = UnoLifecycleDriver(botCoordinator)
     private val haftKhabisDriver = HaftKhabisLifecycleDriver(botCoordinator)
@@ -451,7 +459,8 @@ class LiveSessionRuntimeController(
         golYaPoochState = { stateMachine?.activeGameStateAs(GolYaPoochMatchState::class.java) },
         dabernaState = { stateMachine?.activeGameStateAs(DabernaMatchState::class.java) },
         kahrobaState = { stateMachine?.activeGameStateAs(KahrobaMatchState::class.java) },
-        dastehJoorState = { stateMachine?.activeGameStateAs(DastehJoorState::class.java) }
+        dastehJoorState = { stateMachine?.activeGameStateAs(DastehJoorState::class.java) },
+        takhtehGachiState = { stateMachine?.activeGameStateAs(TakhtehGachiState::class.java) }
     )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
@@ -615,6 +624,7 @@ class LiveSessionRuntimeController(
         dabernaDriver.reset()
         kahrobaDriver.reset()
         dastehJoorDriver.reset()
+        takhtehGachiDriver.reset()
         hokmDriver.reset()
         menschDriver.reset()
         mafiaDriver.reset()
@@ -1766,6 +1776,177 @@ class LiveSessionRuntimeController(
         gameCommandHandler.dispatchDastehJoorSlap(raceEpoch, localReactionMs, clientClaimedAtMs)
     }
 
+    suspend fun selectTakhtehGachiWord(choiceIndex: Int): Result<ActionId> = onActor {
+        val roomId = activeRoomId ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val chosenWord = takhtehGachiDriver.localChoices().getOrNull(choiceIndex)
+            ?: return@onActor Result.failure(IllegalStateException("واژه انتخابی هنوز بازگشایی نشده است."))
+        val drawerKey = verifiedHpkePublicKeys[localPlayerId]
+            ?: return@onActor Result.failure(IllegalStateException("کلید HPKE نقاش آماده نیست."))
+        val salt = takhtehGachiDriver.dealerWordForChoice(st.matchId, st.turnNumber, choiceIndex)?.second
+        val pkg = TakhtehGachiWordSealer.sealActiveWordForDrawer(
+            roomId = roomId,
+            matchId = st.matchId,
+            turnNumber = st.turnNumber,
+            swapIndex = 0,
+            drawerPlayerId = localPlayerId,
+            drawerHpkeKey = drawerKey,
+            word = chosenWord,
+            saltOverride = salt,
+            sealerHook = hpkeSealerHook,
+            random = securityRandom
+        ).getOrElse { return@onActor Result.failure(it) }
+        if (st.dealerPlayerId == localPlayerId) {
+            takhtehGachiDriver.onDealerSelectedWord(st.matchId, st.turnNumber, pkg.word)
+        }
+        gameCommandHandler.dispatchTakhtehGachiSelectWord(
+            choiceIndex = choiceIndex,
+            difficulty = pkg.word.difficulty,
+            category = pkg.word.category,
+            sealedActiveWordForDrawer = pkg.sealedWordCiphertext,
+            activeWordCommitmentHash = pkg.wordCommitmentHash,
+            normalizedLength = pkg.normalizedLength,
+            spaceIndices = pkg.spaceIndices,
+            wordCount = pkg.wordCount
+        )
+    }
+
+    suspend fun swapTakhtehGachiWord(): Result<ActionId> = onActor {
+        val roomId = activeRoomId ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val drawerKey = verifiedHpkePublicKeys[st.drawerPlayerId]
+            ?: return@onActor Result.failure(IllegalStateException("کلید HPKE نقاش آماده نیست."))
+        val seed = TakhtehGachiWordBank.deterministicSeedLong(roomId.value, st.matchId, "swap", "t${st.turnNumber}")
+        val replacement = TakhtehGachiWordBank.drawReplacementWord(
+            config = st.config,
+            preferredDifficulty = st.activeDifficulty ?: com.example.game.takhtehgachi.TakhtehGachiDifficulty.MEDIUM,
+            usedWordIds = st.usedWordIds,
+            seed = seed
+        )
+        val pkg = TakhtehGachiWordSealer.sealActiveWordForDrawer(
+            roomId = roomId,
+            matchId = st.matchId,
+            turnNumber = st.turnNumber,
+            swapIndex = st.swapCount + 1,
+            drawerPlayerId = st.drawerPlayerId,
+            drawerHpkeKey = drawerKey,
+            word = replacement,
+            sealerHook = hpkeSealerHook,
+            random = securityRandom
+        ).getOrElse { return@onActor Result.failure(it) }
+        if (st.dealerPlayerId == localPlayerId) {
+            takhtehGachiDriver.onDealerSelectedWord(st.matchId, st.turnNumber, pkg.word)
+        }
+        gameCommandHandler.dispatchTakhtehGachiSwapWord(
+            newDifficulty = pkg.word.difficulty,
+            newCategory = pkg.word.category,
+            newSealedActiveWordForDrawer = pkg.sealedWordCiphertext,
+            newWordCommitmentHash = pkg.wordCommitmentHash,
+            newNormalizedLength = pkg.normalizedLength,
+            newSpaceIndices = pkg.spaceIndices,
+            newWordCount = pkg.wordCount
+        )
+    }
+
+    suspend fun broadcastTakhtehGachiLiveStroke(
+        colorIndex: Int,
+        widthIndex: Int,
+        isEraser: Boolean,
+        points: List<com.example.game.takhtehgachi.ChalkPoint>,
+        isStrokeEnd: Boolean
+    ) = onActor {
+        val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java) ?: return@onActor
+        if (st.phase != com.example.game.takhtehgachi.TakhtehGachiPhase.DRAWING || st.drawerPlayerId != localPlayerId) {
+            return@onActor
+        }
+        val payload = TakhtehGachiStrokeCodec.encodeLiveDeltaPoints(
+            colorIndex = colorIndex,
+            widthIndex = widthIndex,
+            isEraser = isEraser,
+            points = points,
+            isStrokeEnd = isStrokeEnd
+        )
+        val delta = EncryptedSessionMessage.LiveCanvasDelta(
+            matchId = st.matchId,
+            turnNumber = st.turnNumber,
+            senderPlayerId = localPlayerId,
+            payloadBytes = payload
+        )
+        for (peerId in securityManager.verifiedPeerConnections().keys) {
+            if (peerId != localPeerId) sendEncryptedToPeer(peerId, delta)
+        }
+    }
+
+    suspend fun commitTakhtehGachiStrokeBatch(strokes: List<ChalkStroke>): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTakhtehGachiStrokeBatch(strokes)
+    }
+
+    suspend fun undoTakhtehGachiStroke(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTakhtehGachiUndo()
+    }
+
+    suspend fun clearTakhtehGachiBoard(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTakhtehGachiClear()
+    }
+
+    suspend fun submitTakhtehGachiGuess(rawGuess: String): Result<Unit> = onActor {
+        val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val dealerId = st.dealerPlayerId
+            ?: return@onActor Result.failure(IllegalStateException("پخش‌کننده فعال یافت نشد."))
+        if (dealerId == localPlayerId) {
+            takhtehGachiDriver.handlePrivateGuessAsDealer(
+                state = st,
+                dealerPlayerId = localPlayerId,
+                guesserPlayerId = localPlayerId,
+                turnNumber = st.turnNumber,
+                rawGuess = rawGuess,
+                nowMs = clock.nowMs(),
+                enqueueCommand = ::enqueueCommandOnActor,
+                sendPrivateCloseHint = { target, _, _ ->
+                    if (target == localPlayerId) takhtehGachiDriver.onPrivateCloseHintReceived()
+                }
+            )
+            publishSnapshot()
+            return@onActor Result.success(Unit)
+        }
+        val dealerPeerId = PeerId(dealerId.value)
+        val msg = EncryptedSessionMessage.TakhtehGachiPrivateMessage(
+            matchId = st.matchId,
+            turnNumber = st.turnNumber,
+            senderPlayerId = localPlayerId,
+            subKind = EncryptedSessionMessage.TakhtehGachiPrivateMessage.SUBKIND_GUESS_SUBMIT,
+            text = rawGuess.trim().take(48)
+        )
+        sendEncryptedToPeer(dealerPeerId, msg)
+        Result.success(Unit)
+    }
+
+    suspend fun castTakhtehGachiCheatVote(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTakhtehGachiCheatVote()
+    }
+
+    suspend fun markTakhtehGachiTeamResult(
+        isCorrect: Boolean,
+        isCheatAnnul: Boolean = false
+    ): Result<ActionId> = onActor {
+        val revealed = if (!isCorrect || isCheatAnnul) {
+            val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java)
+            st?.let { takhtehGachiDriver.dealerActiveWord(it.matchId, it.turnNumber)?.textFa }.orEmpty()
+        } else {
+            ""
+        }
+        gameCommandHandler.dispatchTakhtehGachiMarkTeamResult(isCorrect, isCheatAnnul, revealed)
+    }
+
+    suspend fun submitTakhtehGachiStealGuess(isCorrect: Boolean): Result<ActionId> = onActor {
+        val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java)
+        val revealed = st?.let { takhtehGachiDriver.dealerActiveWord(it.matchId, it.turnNumber)?.textFa }.orEmpty()
+        gameCommandHandler.dispatchTakhtehGachiStealGuess(isCorrect, revealed)
+    }
+
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> = onActor {
         gameCommandHandler.completeKhafashiCountStep(expectedStep)
     }
@@ -1998,6 +2179,7 @@ class LiveSessionRuntimeController(
         dabernaDriver.reset()
         kahrobaDriver.reset()
         dastehJoorDriver.reset()
+        takhtehGachiDriver.reset()
                 menschDriver.reset()
                 clearBatch3LocalSecrets()
                 seenSocialEventIds.clear()
@@ -2188,6 +2370,7 @@ class LiveSessionRuntimeController(
             driveKahrobaDealerOnActor(node)
             driveKahrobaLifecycleOnActor(node)
             driveDastehJoorLifecycleOnActor(node)
+            driveTakhtehGachiLifecycleOnActor(node)
             driveChaharBargLifecycleOnActor(node)
             driveHokmLifecycleOnActor(node)
             driveMenschLifecycleOnActor(node)
@@ -2452,6 +2635,7 @@ class LiveSessionRuntimeController(
                     driveKahrobaDealerOnActor(it)
                     driveKahrobaLifecycleOnActor(it)
                     driveDastehJoorLifecycleOnActor(it)
+                    driveTakhtehGachiLifecycleOnActor(it)
                     driveChaharBargLifecycleOnActor(it)
                     driveHokmLifecycleOnActor(it)
                     driveMenschLifecycleOnActor(it)
@@ -2537,6 +2721,56 @@ class LiveSessionRuntimeController(
             }
             is EncryptedSessionMessage.RoomSocialEvent -> {
                 handleInboundSocialEventOnActor(senderPeerId, message)
+            }
+            is EncryptedSessionMessage.LiveCanvasDelta -> {
+                val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java)
+                if (st != null &&
+                    st.matchId == message.matchId &&
+                    st.turnNumber == message.turnNumber &&
+                    st.drawerPlayerId == message.senderPlayerId
+                ) {
+                    runCatching { TakhtehGachiStrokeCodec.decodeLiveDeltaPayload(message.payloadBytes) }
+                        .onSuccess { (stroke, isEnd) ->
+                            takhtehGachiDriver.onLiveCanvasDelta(stroke, isEnd)
+                            publishSnapshot()
+                        }
+                }
+            }
+            is EncryptedSessionMessage.TakhtehGachiPrivateMessage -> {
+                val st = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java)
+                if (st != null && st.matchId == message.matchId && st.turnNumber == message.turnNumber) {
+                    when (message.subKind) {
+                        EncryptedSessionMessage.TakhtehGachiPrivateMessage.SUBKIND_GUESS_SUBMIT -> {
+                            if (st.dealerPlayerId == localPlayerId) {
+                                takhtehGachiDriver.handlePrivateGuessAsDealer(
+                                    state = st,
+                                    dealerPlayerId = localPlayerId,
+                                    guesserPlayerId = message.senderPlayerId,
+                                    turnNumber = message.turnNumber,
+                                    rawGuess = message.text,
+                                    nowMs = clock.nowMs(),
+                                    enqueueCommand = ::enqueueCommandOnActor,
+                                    sendPrivateCloseHint = { target, mId, turn ->
+                                        sendEncryptedToPeer(
+                                            PeerId(target.value),
+                                            EncryptedSessionMessage.TakhtehGachiPrivateMessage(
+                                                matchId = mId,
+                                                turnNumber = turn,
+                                                senderPlayerId = localPlayerId,
+                                                subKind = EncryptedSessionMessage.TakhtehGachiPrivateMessage.SUBKIND_CLOSE_HINT,
+                                                text = "نزدیک شدی!"
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        EncryptedSessionMessage.TakhtehGachiPrivateMessage.SUBKIND_CLOSE_HINT -> {
+                            takhtehGachiDriver.onPrivateCloseHintReceived()
+                            publishSnapshot()
+                        }
+                    }
+                }
             }
         }
     }
@@ -3089,7 +3323,8 @@ class LiveSessionRuntimeController(
             mafia = currentMafiaState(),
             pantomime = currentPantomimeState(),
             sherYadetNare = currentSherYadetNareState(),
-            dastehJoor = currentDastehJoorState()
+            dastehJoor = currentDastehJoorState(),
+            takhtehGachi = currentTakhtehGachiState()
         )
     }
 
@@ -3112,7 +3347,8 @@ class LiveSessionRuntimeController(
             mafia = sm.activeGameStateAs(MafiaMatchState::class.java),
             pantomime = sm.activeGameStateAs(PantomimeState::class.java),
             sherYadetNare = sm.activeGameStateAs(SherYadetNareState::class.java),
-            dastehJoor = sm.activeGameStateAs(DastehJoorState::class.java)
+            dastehJoor = sm.activeGameStateAs(DastehJoorState::class.java),
+            takhtehGachi = sm.activeGameStateAs(TakhtehGachiState::class.java)
         )
     }
 
@@ -4616,6 +4852,42 @@ class LiveSessionRuntimeController(
         return raw.redactedForViewer(localPlayerId)
     }
 
+    private fun driveTakhtehGachiLifecycleOnActor(node: RaftNode) {
+        val roomId = activeRoomId ?: return
+        val room = stateMachine?.roomState ?: return
+        takhtehGachiDriver.drive(
+            roomId = roomId,
+            roomPhase = room.phase,
+            completedMatchCount = room.completedMatchCount,
+            state = stateMachine?.activeGameStateAs(TakhtehGachiState::class.java),
+            localPlayerId = localPlayerId,
+            localHpkeKeyPair = localHpkeKeyPair,
+            verifiedHpkePublicKeys = verifiedHpkePublicKeys,
+            sealerHook = hpkeSealerHook,
+            securityRandom = securityRandom,
+            isLeader = node.role == RaftRole.LEADER,
+            isLeaderWithCommittedNoOp = node.role == RaftRole.LEADER && node.noOpCommittedInCurrentTerm,
+            nowMs = clock.nowMs(),
+            localAnchoredRemainingMs = timerCoordinator::localAnchoredRemainingMs,
+            isActionPendingOrApplied = { actionId ->
+                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            },
+            proposeCommand = { id, env -> node.proposeCommand(id, env, originPeerId = localPeerId.value) },
+            enqueueCommand = ::enqueueCommandOnActor,
+            onErrorFa = { lastErrorFa = it }
+        )
+    }
+
+    private fun currentTakhtehGachiState(): TakhtehGachiState? {
+        val sm = stateMachine ?: return null
+        val raw = if (sm.activeGameId != null) {
+            sm.activeGameStateAs(TakhtehGachiState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(TakhtehGachiState::class.java)
+        } ?: return null
+        return raw.redactedForViewer(localPlayerId)
+    }
+
     private fun driveChaharBargLifecycleOnActor(node: RaftNode) {
         val roomId = activeRoomId ?: return
         val room = stateMachine?.roomState ?: return
@@ -5171,6 +5443,11 @@ class LiveSessionRuntimeController(
                 activeKahrobaState = currentKahrobaState(),
                 activeDastehJoorState = currentDastehJoorState(),
                 localDastehJoorHand = dastehJoorDriver.localHand(),
+                activeTakhtehGachiState = currentTakhtehGachiState(),
+                localTakhtehGachiChoices = takhtehGachiDriver.localChoices(),
+                localTakhtehGachiActiveWord = takhtehGachiDriver.localActiveWord(),
+                localTakhtehGachiLiveStroke = takhtehGachiDriver.localLiveStroke(),
+                localTakhtehGachiCloseHintSeq = takhtehGachiDriver.closeHintSeq(),
                 verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
                 localDraftSnapshot = localDraftController.snapshot(),
                 technicalRaftLeaderId = raftNode?.leaderId,

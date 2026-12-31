@@ -6,6 +6,7 @@ import com.example.game.trivia.TriviaConstants
 import com.example.game.golyapooch.GolYaPoochConstants
 import com.example.game.daberna.DabernaConstants
 import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.takhtehgachi.TakhtehGachiConstants
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.football.FootballConstants
 import com.example.game.chaharbarg.ChaharBargConstants
@@ -253,6 +254,15 @@ val PASS_AND_PLAY_GAME_SPECS: List<PassAndPlayGameSpec> = listOf(
         defaultPlayers = DastehJoorConstants.DEFAULT_TOTAL_PLAYERS,
         category = TournamentGameCategory.CARD,
         allowedPlayerCounts = (DastehJoorConstants.MIN_PLAYERS..DastehJoorConstants.MAX_PLAYERS).toList()
+    ),
+    PassAndPlayGameSpec(
+        gameId = TakhtehGachiConstants.GAME_ID,
+        titleFa = "تخته گچی",
+        minPlayers = TakhtehGachiConstants.TEAM_MIN_PLAYERS,
+        maxPlayers = TakhtehGachiConstants.TEAM_MAX_PLAYERS,
+        defaultPlayers = 6,
+        category = TournamentGameCategory.PARTY_ACTION,
+        allowedPlayerCounts = (TakhtehGachiConstants.TEAM_MIN_PLAYERS..TakhtehGachiConstants.TEAM_MAX_PLAYERS).toList()
     )
 )
 

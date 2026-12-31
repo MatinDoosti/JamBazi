@@ -20,6 +20,9 @@ import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaPhase
 import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.dastehjoor.DastehJoorPhase
+import com.example.game.takhtehgachi.TakhtehGachiConstants
+import com.example.game.takhtehgachi.TakhtehGachiPhase
+import com.example.governance.ParticipantStatus
 import com.example.game.kahroba.KahrobaConstants
 import com.example.game.kahroba.KahrobaPhase
 import com.example.game.trivia.TriviaRulesEngine
@@ -368,6 +371,26 @@ object CompletedMatchRecordExtractor {
                 snapshot.activeDastehJoorState.standings,
                 snapshot.activeDastehJoorState.participants.associateBy { it.playerId }
             )
+        snapshot.activeTakhtehGachiState?.phase == TakhtehGachiPhase.MATCH_FINISHED -> {
+            val tg = snapshot.activeTakhtehGachiState
+            val ordered = tg.scoresByPlayer.entries.sortedWith(
+                compareByDescending<Map.Entry<com.example.governance.PlayerId, Int>> { it.value }.thenBy { it.key.value }
+            )
+            var currentRank = 1
+            val standings = ordered.mapIndexed { idx, entry ->
+                if (idx > 0 && entry.value < ordered[idx - 1].value) currentRank = idx + 1
+                PlayerMatchStanding(entry.key, entry.value, currentRank)
+            }
+            val parts = tg.seatOrder.mapIndexed { idx, pid ->
+                pid to GameParticipantSnapshot(
+                    playerId = pid,
+                    displayName = tg.displayNames[pid] ?: pid.value,
+                    joinOrder = idx.toLong(),
+                    status = if (pid in tg.disconnectedPlayers) ParticipantStatus.LEFT else ParticipantStatus.ACTIVE
+                )
+            }.toMap()
+            Triple(TakhtehGachiConstants.GAME_ID, standings, parts)
+        }
         else -> null
     }
 }

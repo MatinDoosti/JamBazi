@@ -8,6 +8,9 @@ import com.example.game.golyapooch.GolYaPoochMatchState
 import com.example.game.daberna.DabernaMatchState
 import com.example.game.dastehjoor.DastehJoorCardInstance
 import com.example.game.dastehjoor.DastehJoorState
+import com.example.game.takhtehgachi.ChalkStroke
+import com.example.game.takhtehgachi.TakhtehGachiState
+import com.example.game.takhtehgachi.TakhtehGachiWord
 import com.example.game.kahroba.KahrobaMatchState
 import com.example.game.football.FootballMatchState
 import com.example.game.chaharbarg.ChaharBargLocalCardEntry
@@ -148,6 +151,9 @@ object SyncedTimerKeys {
     const val SHER_YADET_NARE_TURN = "sher_yadet_nare_turn"
     const val DASTEH_JOOR_TURN = "dasteh_joor_turn"
     const val DASTEH_JOOR_RACE = "dasteh_joor_race"
+    const val TAKHTEH_GACHI_SELECT = "takhteh_gachi_select"
+    const val TAKHTEH_GACHI_DRAW = "takhteh_gachi_draw"
+    const val TAKHTEH_GACHI_STEAL = "takhteh_gachi_steal"
 }
 
 /**
@@ -256,6 +262,11 @@ data class LiveSessionUiSnapshot(
     val activeKahrobaState: KahrobaMatchState? = null,
     val activeDastehJoorState: DastehJoorState? = null,
     val localDastehJoorHand: List<DastehJoorCardInstance> = emptyList(),
+    val activeTakhtehGachiState: TakhtehGachiState? = null,
+    val localTakhtehGachiChoices: List<TakhtehGachiWord> = emptyList(),
+    val localTakhtehGachiActiveWord: TakhtehGachiWord? = null,
+    val localTakhtehGachiLiveStroke: ChalkStroke? = null,
+    val localTakhtehGachiCloseHintSeq: Int = 0,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,
@@ -374,6 +385,51 @@ sealed interface EncryptedSessionMessage {
         val kind: RoomSocialKind,
         val payloadText: String
     ) : EncryptedSessionMessage
+
+    /**
+     * بسته کوتاه‌عمر و بسیار سبک رسم زنده روی تخته گچی (`JBSM`, بدون هیچ‌گونه نوشتن در SQLite یا fsync در Raft).
+     */
+    data class LiveCanvasDelta(
+        val matchId: String,
+        val turnNumber: Int,
+        val senderPlayerId: PlayerId,
+        val payloadBytes: ByteArray
+    ) : EncryptedSessionMessage {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is LiveCanvasDelta) return false
+            return matchId == other.matchId &&
+                turnNumber == other.turnNumber &&
+                senderPlayerId == other.senderPlayerId &&
+                payloadBytes.contentEquals(other.payloadBytes)
+        }
+
+        override fun hashCode(): Int {
+            var r = matchId.hashCode()
+            r = 31 * r + turnNumber
+            r = 31 * r + senderPlayerId.hashCode()
+            r = 31 * r + payloadBytes.contentHashCode()
+            return r
+        }
+    }
+
+    /**
+     * پیام خصوصی رمزنگاری‌شده بازی «تخته گچی» روی `JBSM` (بدون ثبت در لاگ Raft):
+     * - `SUBKIND_GUESS_SUBMIT = 1`: ارسال حدس تایپی بازیکن به پخش‌کننده (ضدنشت)
+     * - `SUBKIND_CLOSE_HINT = 2`: ارسال پیام خصوصی «نزدیک شدی!» از پخش‌کننده به همان بازیکن
+     */
+    data class TakhtehGachiPrivateMessage(
+        val matchId: String,
+        val turnNumber: Int,
+        val senderPlayerId: PlayerId,
+        val subKind: Byte,
+        val text: String
+    ) : EncryptedSessionMessage {
+        companion object {
+            const val SUBKIND_GUESS_SUBMIT: Byte = 1
+            const val SUBKIND_CLOSE_HINT: Byte = 2
+        }
+    }
 }
 
 /**
@@ -389,6 +445,8 @@ object EncryptedSessionMessageCodec {
     private const val TYPE_CLIENT_ACTION: Byte = 4
     private const val TYPE_PEER_DIRECTORY: Byte = 5
     private const val TYPE_ROOM_SOCIAL: Byte = 6
+    private const val TYPE_LIVE_CANVAS_DELTA: Byte = 7
+    private const val TYPE_TAKHTEH_GACHI_PRIVATE: Byte = 8
 
     private const val MAX_DIRECTORY_ENTRIES: Int = 32
     private const val MAX_BLOB_BYTES: Int = SecurityConstants.MAX_FRAME_SIZE_BYTES - 1_024
@@ -459,6 +517,25 @@ object EncryptedSessionMessageCodec {
                     writeUtf8(out, msg.senderPlayerId.value)
                     out.writeByte(msg.kind.wireCode.toInt())
                     writeOptionalBytes(out, payloadBytes, maxBytes)
+                }
+                is EncryptedSessionMessage.LiveCanvasDelta -> {
+                    require(msg.payloadBytes.size in 6..512) { "Live canvas delta payload out of bounds: ${msg.payloadBytes.size}" }
+                    out.writeByte(TYPE_LIVE_CANVAS_DELTA.toInt())
+                    writeUtf8(out, msg.matchId)
+                    out.writeInt(msg.turnNumber)
+                    writeUtf8(out, msg.senderPlayerId.value)
+                    writeOptionalBytes(out, msg.payloadBytes, 512)
+                }
+                is EncryptedSessionMessage.TakhtehGachiPrivateMessage -> {
+                    val trimmed = msg.text.trim()
+                    val textBytes = trimmed.toByteArray(Charsets.UTF_8)
+                    require(textBytes.size <= 160) { "TakhtehGachi private text exceeds 160 bytes" }
+                    out.writeByte(TYPE_TAKHTEH_GACHI_PRIVATE.toInt())
+                    writeUtf8(out, msg.matchId)
+                    out.writeInt(msg.turnNumber)
+                    writeUtf8(out, msg.senderPlayerId.value)
+                    out.writeByte(msg.subKind.toInt())
+                    writeOptionalBytes(out, textBytes, 160)
                 }
             }
         }
@@ -573,6 +650,48 @@ object EncryptedSessionMessageCodec {
                     senderPlayerId = senderPlayerId,
                     kind = kind,
                     payloadText = text
+                )
+            }
+            TYPE_LIVE_CANVAS_DELTA -> {
+                val matchId = readUtf8(input, bais)
+                val turnNumber = input.readInt()
+                require(turnNumber in 1..1_000) { "Invalid live canvas turnNumber: $turnNumber" }
+                val senderPlayerId = PlayerId(readUtf8(input, bais))
+                val payloadBytes = readOptionalBoundedBytes(input, bais.available(), 512)
+                require(payloadBytes.size >= 6) { "Truncated live canvas delta payload" }
+                EncryptedSessionMessage.LiveCanvasDelta(
+                    matchId = matchId,
+                    turnNumber = turnNumber,
+                    senderPlayerId = senderPlayerId,
+                    payloadBytes = payloadBytes
+                )
+            }
+            TYPE_TAKHTEH_GACHI_PRIVATE -> {
+                val matchId = readUtf8(input, bais)
+                val turnNumber = input.readInt()
+                require(turnNumber in 1..1_000) { "Invalid TakhtehGachi private turnNumber: $turnNumber" }
+                val senderPlayerId = PlayerId(readUtf8(input, bais))
+                val subKind = input.readByte()
+                require(subKind == EncryptedSessionMessage.TakhtehGachiPrivateMessage.SUBKIND_GUESS_SUBMIT ||
+                    subKind == EncryptedSessionMessage.TakhtehGachiPrivateMessage.SUBKIND_CLOSE_HINT
+                ) { "Unknown TakhtehGachi private subKind: $subKind" }
+                val textBytes = readOptionalBoundedBytes(input, bais.available(), 160)
+                val text = try {
+                    Charsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(textBytes))
+                        .toString()
+                        .trim()
+                } catch (e: CharacterCodingException) {
+                    throw IllegalArgumentException("Invalid UTF-8 in TakhtehGachi private message", e)
+                }
+                EncryptedSessionMessage.TakhtehGachiPrivateMessage(
+                    matchId = matchId,
+                    turnNumber = turnNumber,
+                    senderPlayerId = senderPlayerId,
+                    subKind = subKind,
+                    text = text
                 )
             }
             else -> throw IllegalArgumentException("Unknown JBSM type: $type")

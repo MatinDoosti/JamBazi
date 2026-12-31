@@ -787,6 +787,7 @@ fun GuideMiniVisualCanvas(
                     GuideVisualKind.DABERNA_LOTTO_BOARD -> drawDabernaLottoBoardVisual()
                     GuideVisualKind.KAHROBA_GEM_MARKET -> drawKahrobaGemMarketVisual()
                     GuideVisualKind.DASTEH_JOOR_SLAP_STACK -> drawDastehJoorSlapStackVisual()
+                    GuideVisualKind.TAKHTEH_GACHI_CHALKBOARD -> drawTakhtehGachiChalkboardVisual()
                 }
             }
 
@@ -908,6 +909,7 @@ private fun guideBackdropColors(
     GuideVisualKind.DABERNA_LOTTO_BOARD -> listOf(Color(0xFF3E2212), Color(0xFF6B3E26))
     GuideVisualKind.KAHROBA_GEM_MARKET -> listOf(Color(0xFF0E1B33), Color(0xFF243B55))
     GuideVisualKind.DASTEH_JOOR_SLAP_STACK -> listOf(Color(0xFF063A28), Color(0xFF146B4C))
+    GuideVisualKind.TAKHTEH_GACHI_CHALKBOARD -> listOf(Color(0xFF142B1E), Color(0xFF234B34))
 }
 
 private fun DrawScope.drawMiniPlayingCard(
@@ -1775,6 +1777,73 @@ private fun DrawScope.drawDastehJoorSlapStackVisual() {
     // Central gold slap medallion
     drawCircle(Color(0xFFF59E0B), radius = 14.dp.toPx(), center = Offset(cx, cy + 4.dp.toPx()))
     drawCircle(Color(0xFFFDE68A), radius = 11.dp.toPx(), center = Offset(cx, cy + 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+}
+
+private fun DrawScope.drawTakhtehGachiChalkboardVisual() {
+    val framePad = 10.dp.toPx()
+    val trayH = 11.dp.toPx()
+    // Wooden outer frame
+    drawRoundRect(
+        color = Color(0xFF784A26),
+        topLeft = Offset(framePad, framePad),
+        size = Size(size.width - framePad * 2f, size.height - framePad * 2f),
+        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+    )
+    // Green slate surface
+    val slateTop = framePad + 5.dp.toPx()
+    val slateLeft = framePad + 5.dp.toPx()
+    val slateW = size.width - (framePad + 5.dp.toPx()) * 2f
+    val slateH = size.height - (framePad + 5.dp.toPx()) * 2f - trayH
+    drawRoundRect(
+        color = Color(0xFF1F3D2B),
+        topLeft = Offset(slateLeft, slateTop),
+        size = Size(slateW, slateH),
+        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+    )
+    // Chalk wave doodle
+    val path = Path().apply {
+        moveTo(slateLeft + slateW * 0.14f, slateTop + slateH * 0.62f)
+        quadraticTo(
+            slateLeft + slateW * 0.34f,
+            slateTop + slateH * 0.22f,
+            slateLeft + slateW * 0.56f,
+            slateTop + slateH * 0.56f
+        )
+        quadraticTo(
+            slateLeft + slateW * 0.72f,
+            slateTop + slateH * 0.78f,
+            slateLeft + slateW * 0.86f,
+            slateTop + slateH * 0.36f
+        )
+    }
+    drawPath(
+        path = path,
+        color = Color(0xE6F5F7F2),
+        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    )
+    // Sun chalk sketch
+    drawCircle(
+        color = Color(0xE6FFE680),
+        radius = 10.dp.toPx(),
+        center = Offset(slateLeft + slateW * 0.24f, slateTop + slateH * 0.30f),
+        style = Stroke(width = 2.dp.toPx())
+    )
+    // Chalk tray & sticks
+    val trayY = slateTop + slateH + 1.dp.toPx()
+    drawRect(
+        color = Color(0xFF9C6639),
+        topLeft = Offset(slateLeft, trayY),
+        size = Size(slateW, trayH - 1.dp.toPx())
+    )
+    val stickColors = listOf(Color(0xFFF5F7F2), Color(0xFFFFE680), Color(0xFF7DD3FC), Color(0xFFFDA4AF))
+    stickColors.forEachIndexed { idx, col ->
+        drawRoundRect(
+            color = col,
+            topLeft = Offset(slateLeft + 10.dp.toPx() + idx * 24.dp.toPx(), trayY + 2.dp.toPx()),
+            size = Size(18.dp.toPx(), 5.dp.toPx()),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        )
+    }
 }
 
 

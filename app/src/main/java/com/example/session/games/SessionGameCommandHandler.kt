@@ -28,6 +28,13 @@ import com.example.game.dastehjoor.DastehJoorPhase
 import com.example.game.dastehjoor.DastehJoorState
 import com.example.game.dastehjoor.DastehJoorStateMachine
 import com.example.game.dastehjoor.DastehJoorWireCodec
+import com.example.game.takhtehgachi.ChalkStroke
+import com.example.game.takhtehgachi.TakhtehGachiCategory
+import com.example.game.takhtehgachi.TakhtehGachiCommand
+import com.example.game.takhtehgachi.TakhtehGachiDifficulty
+import com.example.game.takhtehgachi.TakhtehGachiPhase
+import com.example.game.takhtehgachi.TakhtehGachiState
+import com.example.game.takhtehgachi.TakhtehGachiWireCodec
 import com.example.game.kahroba.KahrobaCommand
 import com.example.game.kahroba.KahrobaMatchState
 import com.example.game.kahroba.KahrobaPhase
@@ -175,7 +182,8 @@ internal class SessionGameCommandHandler(
     private val golYaPoochState: () -> GolYaPoochMatchState? = { null },
     private val dabernaState: () -> DabernaMatchState? = { null },
     private val kahrobaState: () -> KahrobaMatchState? = { null },
-    private val dastehJoorState: () -> DastehJoorState? = { null }
+    private val dastehJoorState: () -> DastehJoorState? = { null },
+    private val takhtehGachiState: () -> TakhtehGachiState? = { null }
 ) {
 
     // -------------------------------------------------------------------------
@@ -2016,6 +2024,161 @@ internal class SessionGameCommandHandler(
             "dj-slap-m${completedMatchCount()}-re$raceEpoch-actor:${localPlayerId.value}|${nextActionId("seq").value}"
         )
         return dispatch(unique, DastehJoorWireCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // TakhtehGachi (Game #26 — JBTG wire codec, dual-channel strokes & HPKE words)
+    // -------------------------------------------------------------------------
+
+    fun dispatchTakhtehGachiSelectWord(
+        choiceIndex: Int,
+        difficulty: TakhtehGachiDifficulty,
+        category: TakhtehGachiCategory,
+        sealedActiveWordForDrawer: ByteArray,
+        activeWordCommitmentHash: ByteArray,
+        normalizedLength: Int,
+        spaceIndices: List<Int>,
+        wordCount: Int
+    ): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        if (tg.phase != TakhtehGachiPhase.WORD_SELECTION) {
+            return Result.failure(IllegalStateException("الان زمان انتخاب واژه نیست."))
+        }
+        val cmd = TakhtehGachiCommand.SelectWord(
+            drawerPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            choiceIndex = choiceIndex,
+            difficulty = difficulty,
+            category = category,
+            sealedActiveWordForDrawer = sealedActiveWordForDrawer,
+            activeWordCommitmentHash = activeWordCommitmentHash,
+            normalizedLength = normalizedLength,
+            spaceIndices = spaceIndices,
+            wordCount = wordCount,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-sel-m${completedMatchCount()}-t${tg.turnNumber}-actor:${localPlayerId.value}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchTakhtehGachiSwapWord(
+        newDifficulty: TakhtehGachiDifficulty,
+        newCategory: TakhtehGachiCategory,
+        newSealedActiveWordForDrawer: ByteArray,
+        newWordCommitmentHash: ByteArray,
+        newNormalizedLength: Int,
+        newSpaceIndices: List<Int>,
+        newWordCount: Int
+    ): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        if (!tg.canSwapWord()) {
+            return Result.failure(IllegalStateException("امکان تعویض واژه دیگر وجود ندارد."))
+        }
+        val cmd = TakhtehGachiCommand.SwapWord(
+            requesterPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            newDifficulty = newDifficulty,
+            newCategory = newCategory,
+            newSealedActiveWordForDrawer = newSealedActiveWordForDrawer,
+            newWordCommitmentHash = newWordCommitmentHash,
+            newNormalizedLength = newNormalizedLength,
+            newSpaceIndices = newSpaceIndices,
+            newWordCount = newWordCount,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-swap-m${completedMatchCount()}-t${tg.turnNumber}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchTakhtehGachiStrokeBatch(strokes: List<ChalkStroke>): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        if (tg.phase != TakhtehGachiPhase.DRAWING || tg.drawerPlayerId != localPlayerId) {
+            return Result.failure(IllegalStateException("فقط نقاش فعال می‌تواند حرکت ثبت کند."))
+        }
+        val cmd = TakhtehGachiCommand.CommitStrokeBatch(
+            drawerPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            strokes = strokes,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-str-m${completedMatchCount()}-t${tg.turnNumber}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchTakhtehGachiUndo(): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val lastSeq = tg.strokes.lastOrNull()?.strokeSeq
+            ?: return Result.failure(IllegalStateException("خطی برای واگردانی وجود ندارد."))
+        val cmd = TakhtehGachiCommand.UndoStroke(
+            drawerPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            expectedStrokeSeq = lastSeq,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-undo-m${completedMatchCount()}-t${tg.turnNumber}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchTakhtehGachiClear(): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val cmd = TakhtehGachiCommand.ClearBoard(
+            drawerPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-clr-m${completedMatchCount()}-t${tg.turnNumber}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchTakhtehGachiCheatVote(revealedWordFa: String = ""): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val cmd = TakhtehGachiCommand.CastCheatVote(
+            voterPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            revealedWordFa = revealedWordFa,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-cheat-m${completedMatchCount()}-t${tg.turnNumber}-actor:${localPlayerId.value}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchTakhtehGachiMarkTeamResult(
+        isCorrect: Boolean,
+        isCheatAnnul: Boolean = false,
+        revealedWordFa: String = ""
+    ): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val cmd = TakhtehGachiCommand.MarkTeamResult(
+            actorPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            isCorrect = isCorrect,
+            isCheatAnnul = isCheatAnnul,
+            revealedWordFa = revealedWordFa,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-tmres-m${completedMatchCount()}-t${tg.turnNumber}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dispatchTakhtehGachiStealGuess(isCorrect: Boolean, revealedWordFa: String = ""): Result<ActionId> {
+        val tg = takhtehGachiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تخته گچی» وجود ندارد."))
+        val cmd = TakhtehGachiCommand.TeamStealGuess(
+            guesserPlayerId = localPlayerId,
+            turnNumber = tg.turnNumber,
+            isCorrect = isCorrect,
+            revealedWordFa = revealedWordFa,
+            nowLogicalMs = maxOf(tg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val unique = ActionId("tg-steal-m${completedMatchCount()}-t${tg.turnNumber}|${nextActionId("seq").value}")
+        return dispatch(unique, TakhtehGachiWireCodec.encodeToEnvelope(cmd))
     }
 
     private fun dispatch(actionId: ActionId, envelope: VersionedPayloadEnvelope): Result<ActionId> {

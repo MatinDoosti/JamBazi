@@ -16,7 +16,7 @@ class ContextualQuickPhraseCatalogTest {
     fun all24RegisteredGames_mapToValidNonEmptyContextualPhrasesWithinSocialLimits() {
         val registry = DefaultGameRegistry.create()
         val games = registry.allVerifiedPlugins()
-        assertEquals(25, games.size)
+        assertEquals(26, games.size)
 
         for (plugin in games) {
             val gameId = plugin.metadata.id

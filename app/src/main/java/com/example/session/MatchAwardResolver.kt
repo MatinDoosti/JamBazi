@@ -18,6 +18,9 @@ import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaPhase
 import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.dastehjoor.DastehJoorPhase
+import com.example.game.takhtehgachi.TakhtehGachiConstants
+import com.example.game.takhtehgachi.TakhtehGachiPhase
+import com.example.governance.ParticipantStatus
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.esmfamil.EsmFamilConstants
@@ -317,6 +320,7 @@ object MatchAwardResolver {
         KhafashiConstants.GAME_ID -> "حافظه آهنین" to "🦇"
         YogiConstants.GAME_ID -> "قهرمان تعادل" to "🧘"
         DastehJoorConstants.GAME_ID -> "دست‌برقی" to "⚡"
+        TakhtehGachiConstants.GAME_ID -> "پیکاسوی جمع" to "🎨"
         else -> "قهرمان میز" to "🏆"
     }
 
@@ -464,6 +468,26 @@ object MatchAwardResolver {
                     snapshot.activeDastehJoorState.standings,
                     snapshot.activeDastehJoorState.participants.associateBy { it.playerId }
                 )
+            snapshot.activeTakhtehGachiState?.phase == TakhtehGachiPhase.MATCH_FINISHED -> {
+                val tg = snapshot.activeTakhtehGachiState
+                val ordered = tg.scoresByPlayer.entries.sortedWith(
+                    compareByDescending<Map.Entry<PlayerId, Int>> { it.value }.thenBy { it.key.value }
+                )
+                var currentRank = 1
+                val standings = ordered.mapIndexed { idx, entry ->
+                    if (idx > 0 && entry.value < ordered[idx - 1].value) currentRank = idx + 1
+                    PlayerMatchStanding(entry.key, entry.value, currentRank)
+                }
+                val parts = tg.seatOrder.mapIndexed { idx, pid ->
+                    pid to com.example.game.core.GameParticipantSnapshot(
+                        playerId = pid,
+                        displayName = tg.displayNames[pid] ?: pid.value,
+                        joinOrder = idx.toLong(),
+                        status = if (pid in tg.disconnectedPlayers) ParticipantStatus.LEFT else ParticipantStatus.ACTIVE
+                    )
+                }.toMap()
+                Triple(TakhtehGachiConstants.GAME_ID, standings, parts)
+            }
             else -> null
         }
         val nonNullExtracted = extracted ?: return null
@@ -473,15 +497,26 @@ object MatchAwardResolver {
             participants.forEach { (pid, part) -> if (part.displayName.isNotBlank()) put(pid, part.displayName) }
             playerNameOverrides.forEach { (pid, name) -> if (name.isNotBlank()) put(pid, name) }
         }
-        val contextStats = if (gameId == DastehJoorConstants.GAME_ID) {
-            val dj = snapshot.activeDastehJoorState
-            val bestBluffer = dj?.stats?.successfulBluffFoolsByPlayer?.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key
-            MatchAwardContextStats(
-                fastestSlapPlayerId = dj?.stats?.fastestSlapPlayerId,
-                masterBlufferPlayerId = bestBluffer
-            )
-        } else {
-            MatchAwardContextStats()
+        val contextStats = when (gameId) {
+            DastehJoorConstants.GAME_ID -> {
+                val dj = snapshot.activeDastehJoorState
+                val bestBluffer = dj?.stats?.successfulBluffFoolsByPlayer?.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key
+                MatchAwardContextStats(
+                    fastestSlapPlayerId = dj?.stats?.fastestSlapPlayerId,
+                    masterBlufferPlayerId = bestBluffer
+                )
+            }
+            TakhtehGachiConstants.GAME_ID -> {
+                val tg = snapshot.activeTakhtehGachiState
+                val bestDrawer = tg?.drawPointsEarnedByPlayer?.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key
+                val sharpest = tg?.fastestGuessMsByPlayer?.minByOrNull { it.value }?.key
+                    ?: tg?.correctGuessesCountByPlayer?.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key
+                MatchAwardContextStats(
+                    bestDrawerPlayerId = bestDrawer,
+                    sharpestGuesserPlayerId = sharpest
+                )
+            }
+            else -> MatchAwardContextStats()
         }
         return buildPayload(
             gameId = gameId,

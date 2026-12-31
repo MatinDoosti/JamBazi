@@ -425,6 +425,31 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("claimDastehJoorHand not implemented"))
     suspend fun slapDastehJoorHand(raceEpoch: Int, localReactionMs: Long, clientClaimedAtMs: Long): Result<Unit> =
         Result.failure(UnsupportedOperationException("slapDastehJoorHand not implemented"))
+    suspend fun selectTakhtehGachiWord(choiceIndex: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("selectTakhtehGachiWord not implemented"))
+    suspend fun swapTakhtehGachiWord(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("swapTakhtehGachiWord not implemented"))
+    suspend fun broadcastTakhtehGachiLiveStroke(
+        colorIndex: Int,
+        widthIndex: Int,
+        isEraser: Boolean,
+        points: List<com.example.game.takhtehgachi.ChalkPoint>,
+        isStrokeEnd: Boolean
+    ): Result<Unit> = Result.success(Unit)
+    suspend fun commitTakhtehGachiStrokeBatch(strokes: List<com.example.game.takhtehgachi.ChalkStroke>): Result<Unit> =
+        Result.failure(UnsupportedOperationException("commitTakhtehGachiStrokeBatch not implemented"))
+    suspend fun undoTakhtehGachiStroke(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("undoTakhtehGachiStroke not implemented"))
+    suspend fun clearTakhtehGachiBoard(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("clearTakhtehGachiBoard not implemented"))
+    suspend fun submitTakhtehGachiGuess(rawGuess: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("submitTakhtehGachiGuess not implemented"))
+    suspend fun castTakhtehGachiCheatVote(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("castTakhtehGachiCheatVote not implemented"))
+    suspend fun markTakhtehGachiTeamResult(isCorrect: Boolean, isCheatAnnul: Boolean = false): Result<Unit> =
+        Result.failure(UnsupportedOperationException("markTakhtehGachiTeamResult not implemented"))
+    suspend fun submitTakhtehGachiStealGuess(isCorrect: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("submitTakhtehGachiStealGuess not implemented"))
     suspend fun submitTriviaAnswer(questionIndex: Int, optionIndex: Int, elapsedMs: Long): Result<Unit> =
         Result.failure(UnsupportedOperationException("submitTriviaAnswer not implemented"))
     suspend fun useTriviaLifeline(lifeline: com.example.game.trivia.TriviaLifeline): Result<Unit> =
@@ -1567,6 +1592,53 @@ class JamBaziSessionManager(
         clientClaimedAtMs: Long
     ): Result<Unit> =
         activeController?.slapDastehJoorHand(raceEpoch, localReactionMs, clientClaimedAtMs)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun selectTakhtehGachiWord(choiceIndex: Int): Result<Unit> =
+        activeController?.selectTakhtehGachiWord(choiceIndex)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun swapTakhtehGachiWord(): Result<Unit> =
+        activeController?.swapTakhtehGachiWord()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun broadcastTakhtehGachiLiveStroke(
+        colorIndex: Int,
+        widthIndex: Int,
+        isEraser: Boolean,
+        points: List<com.example.game.takhtehgachi.ChalkPoint>,
+        isStrokeEnd: Boolean
+    ): Result<Unit> {
+        activeController?.broadcastTakhtehGachiLiveStroke(colorIndex, widthIndex, isEraser, points, isStrokeEnd)
+        return Result.success(Unit)
+    }
+
+    override suspend fun commitTakhtehGachiStrokeBatch(strokes: List<com.example.game.takhtehgachi.ChalkStroke>): Result<Unit> =
+        activeController?.commitTakhtehGachiStrokeBatch(strokes)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun undoTakhtehGachiStroke(): Result<Unit> =
+        activeController?.undoTakhtehGachiStroke()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun clearTakhtehGachiBoard(): Result<Unit> =
+        activeController?.clearTakhtehGachiBoard()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun submitTakhtehGachiGuess(rawGuess: String): Result<Unit> =
+        activeController?.submitTakhtehGachiGuess(rawGuess)
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun castTakhtehGachiCheatVote(): Result<Unit> =
+        activeController?.castTakhtehGachiCheatVote()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun markTakhtehGachiTeamResult(isCorrect: Boolean, isCheatAnnul: Boolean): Result<Unit> =
+        activeController?.markTakhtehGachiTeamResult(isCorrect, isCheatAnnul)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun submitTakhtehGachiStealGuess(isCorrect: Boolean): Result<Unit> =
+        activeController?.submitTakhtehGachiStealGuess(isCorrect)?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun submitTriviaAnswer(questionIndex: Int, optionIndex: Int, elapsedMs: Long): Result<Unit> =

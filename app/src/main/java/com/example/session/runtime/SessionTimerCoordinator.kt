@@ -9,6 +9,9 @@ import com.example.game.codenames.CodenamesPhase
 import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.dastehjoor.DastehJoorPhase
 import com.example.game.dastehjoor.DastehJoorState
+import com.example.game.takhtehgachi.TakhtehGachiConstants
+import com.example.game.takhtehgachi.TakhtehGachiPhase
+import com.example.game.takhtehgachi.TakhtehGachiState
 import com.example.game.dotsandboxes.DotsAndBoxesBinaryCodec
 import com.example.game.dotsandboxes.DotsAndBoxesCommand
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
@@ -88,7 +91,8 @@ internal data class SessionTimerInput(
     val mafia: MafiaMatchState? = null,
     val pantomime: PantomimeState? = null,
     val sherYadetNare: SherYadetNareState? = null,
-    val dastehJoor: DastehJoorState? = null
+    val dastehJoor: DastehJoorState? = null,
+    val takhtehGachi: TakhtehGachiState? = null
 )
 
 /**
@@ -423,6 +427,37 @@ internal class SessionTimerCoordinator {
                     durationMs = graceMs,
                     nowMs = nowMs
                 )
+            }
+        }
+
+        val tg = input.takhtehGachi
+        if (tg != null) {
+            when (tg.phase) {
+                TakhtehGachiPhase.WORD_SELECTION -> {
+                    result[SyncedTimerKeys.TAKHTEH_GACHI_SELECT] = localAnchoredRemainingMs(
+                        instanceKey = "tg-select:${tg.matchId}:t${tg.turnNumber}",
+                        remoteStartedAtMs = tg.turnSelectionStartedLogicalMs,
+                        durationMs = TakhtehGachiConstants.WORD_SELECT_TIMEOUT_MS,
+                        nowMs = nowMs
+                    )
+                }
+                TakhtehGachiPhase.DRAWING -> {
+                    result[SyncedTimerKeys.TAKHTEH_GACHI_DRAW] = localAnchoredRemainingMs(
+                        instanceKey = "tg-draw:${tg.matchId}:t${tg.turnNumber}:sw${tg.swapCount}",
+                        remoteStartedAtMs = tg.drawStartedLogicalMs,
+                        durationMs = tg.drawDurationEffectiveMs + tg.disconnectedPauseAccumMs,
+                        nowMs = nowMs
+                    )
+                }
+                TakhtehGachiPhase.STEAL_WINDOW -> {
+                    result[SyncedTimerKeys.TAKHTEH_GACHI_STEAL] = localAnchoredRemainingMs(
+                        instanceKey = "tg-steal:${tg.matchId}:t${tg.turnNumber}",
+                        remoteStartedAtMs = tg.stealStartedLogicalMs,
+                        durationMs = TakhtehGachiConstants.STEAL_WINDOW_MS,
+                        nowMs = nowMs
+                    )
+                }
+                else -> Unit
             }
         }
 

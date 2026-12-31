@@ -15,6 +15,8 @@ import com.example.game.daberna.DabernaConstants
 import com.example.game.daberna.DabernaRulesConfig
 import com.example.game.dastehjoor.DastehJoorConfig
 import com.example.game.dastehjoor.DastehJoorConstants
+import com.example.game.takhtehgachi.TakhtehGachiConfig
+import com.example.game.takhtehgachi.TakhtehGachiConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.esmfamil.EsmFamilConfig
@@ -338,6 +340,13 @@ object SavedTableSummaryBuilder {
                 if (cfg.customCategories.isNotEmpty()) {
                     chips += "${PersianDigits.format(cfg.customCategories.size)} دسته سفارشی"
                 }
+            }
+            TakhtehGachiConstants.GAME_ID -> {
+                val cfg = TakhtehGachiConfig.fromRawConfigMap(clean).getOrElse { TakhtehGachiConfig() }
+                chips += cfg.mode.titleFa
+                chips += "${PersianDigits.format(cfg.drawDurationSec)}ث"
+                chips += "${PersianDigits.format(cfg.turnsPerPlayer)} نوبت"
+                chips += cfg.boardTheme.titleFa
             }
             TriviaConstants.GAME_ID -> {
                 val cfg = TriviaRulesConfig.fromRawConfigMap(clean).getOrElse { TriviaRulesConfig() }
