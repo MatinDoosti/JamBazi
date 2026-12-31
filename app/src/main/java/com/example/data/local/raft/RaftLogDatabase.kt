@@ -25,7 +25,7 @@ import com.example.data.local.database.DurableWalSQLiteOpenHelperFactory
         RaftSnapshotMetadataEntity::class,
         RaftAppliedActionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class RaftLogDatabase : RoomDatabase() {
@@ -53,6 +53,13 @@ abstract class RaftLogDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `raft_log_entries` ADD COLUMN `origin_peer_id` TEXT")
+                db.execSQL("ALTER TABLE `raft_log_entries` ADD COLUMN `consensus_logical_ms` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(
             context: Context,
             databaseName: String = DEFAULT_DATABASE_NAME,
@@ -63,9 +70,9 @@ abstract class RaftLogDatabase : RoomDatabase() {
                 RaftLogDatabase::class.java,
                 databaseName
             )
-                .openHelperFactory(DurableWalSQLiteOpenHelperFactory())
+                .openHelperFactory(DurableWalSQLiteOpenHelperFactory(failClosedOnCorruption = true))
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
 
             if (allowMainThreadQueries) {
                 builder.allowMainThreadQueries()

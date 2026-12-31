@@ -43,6 +43,9 @@ object IdentitySignatureVerifier {
                 IdentityKeyAlgorithm.ECDSA_P256 -> {
                     val keyFactory = KeyFactory.getInstance("EC")
                     val pubKey: PublicKey = keyFactory.generatePublic(X509EncodedKeySpec(identity.publicKeyBytes))
+                    if (!isNistP256Key(pubKey)) {
+                        return false
+                    }
                     val sig = Signature.getInstance("SHA256withECDSA")
                     sig.initVerify(pubKey)
                     sig.update(data)
@@ -54,6 +57,22 @@ object IdentitySignatureVerifier {
         } catch (_: IllegalArgumentException) {
             false
         }
+    }
+
+    private val P256_P = java.math.BigInteger("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff", 16)
+    private val P256_A = java.math.BigInteger("ffffffff00000001000000000000000000000000fffffffffffffffffffffffc", 16)
+    private val P256_B = java.math.BigInteger("5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b", 16)
+    private val P256_N = java.math.BigInteger("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", 16)
+
+    private fun isNistP256Key(pubKey: PublicKey): Boolean {
+        val ecKey = pubKey as? java.security.interfaces.ECPublicKey ?: return false
+        val params = ecKey.params ?: return false
+        val field = params.curve.field as? java.security.spec.ECFieldFp ?: return false
+        return field.p == P256_P &&
+            params.curve.a == P256_A &&
+            params.curve.b == P256_B &&
+            params.order == P256_N &&
+            params.cofactor == 1
     }
 }
 
@@ -76,14 +95,24 @@ interface KeyStoreBackend {
 }
 
 /**
- * پیاده‌سازی درون‌حافظه‌ای [KeyStoreBackend] برای آزمون‌های قطعی JVM و شبیه‌ساز خطا.
+ * قرارداد ذخیره‌سازی پایدار جفت‌کلید X25519 HPKE دستگاه برای گشودن وضعیت مخفی بازی‌ها (جاسوس، اسم رمز، اونو، ۱۱ برگ).
+ */
+interface HpkeKeyStoreBackend {
+    fun getOrCreateHpkeKeyPair(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair
+    fun loadHpkeKeyPair(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair?
+    fun deleteHpkeKeyPair(alias: String)
+}
+
+/**
+ * پیاده‌سازی درون‌حافظه‌ای [KeyStoreBackend] و [HpkeKeyStoreBackend] برای آزمون‌های قطعی JVM و شبیه‌ساز خطا.
  * از هر دو الگوریتم [IdentityKeyAlgorithm.ED25519] (Tink) و [IdentityKeyAlgorithm.ECDSA_P256] (JCA secp256r1) پشتیبانی می‌کند.
  */
 class InMemoryIdentityStore(
     private val random: SecurityRandom = CryptoSecureRandom()
-) : KeyStoreBackend {
+) : KeyStoreBackend, HpkeKeyStoreBackend {
 
     private val identities = linkedMapOf<String, DeviceIdentityHandle>()
+    private val hpkeKeyPairs = linkedMapOf<String, PrivatePayloadSealer.HpkeRecipientKeyPair>()
 
     override fun getOrCreateIdentity(
         alias: String,
@@ -110,6 +139,20 @@ class InMemoryIdentityStore(
 
     override fun deleteIdentity(alias: String) {
         identities.remove(alias)
+    }
+
+    override fun getOrCreateHpkeKeyPair(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair {
+        require(alias.isNotBlank()) { "HPKE key alias must not be blank" }
+        return hpkeKeyPairs.getOrPut(alias) { PrivatePayloadSealer.generateRecipientKeyPair() }
+    }
+
+    override fun loadHpkeKeyPair(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair? {
+        require(alias.isNotBlank()) { "HPKE key alias must not be blank" }
+        return hpkeKeyPairs[alias]
+    }
+
+    override fun deleteHpkeKeyPair(alias: String) {
+        hpkeKeyPairs.remove(alias)
     }
 
     companion object {
@@ -200,10 +243,58 @@ interface PeerTrustStore {
 /**
  * پیاده‌سازی خالص و قطعی [PeerTrustStore] برای استفاده در موتور پروتکل و آزمون‌های JVM.
  */
-class InMemoryPeerTrustStore : PeerTrustStore {
+class InMemoryPeerTrustStore(
+    private val maxPendingRecords: Int = DEFAULT_MAX_PENDING_RECORDS
+) : PeerTrustStore {
+
+    init {
+        require(maxPendingRecords >= 1) { "maxPendingRecords must be >= 1" }
+    }
 
     private val recordsByPeerId = linkedMapOf<PeerId, PeerTrustRecord>()
     private val peerIdByParticipantKey = linkedMapOf<String, PeerId>()
+    // Tracks insertion/access order of unverified SAS_PENDING records for bounded LRU eviction.
+    private val pendingSasLru = LinkedHashSet<PeerId>()
+
+    internal fun loadSnapshot(records: List<PeerTrustRecord>) {
+        recordsByPeerId.clear()
+        peerIdByParticipantKey.clear()
+        pendingSasLru.clear()
+        for (rec in records) {
+            recordsByPeerId[rec.peerId] = rec
+            rec.boundParticipantKey?.let { peerIdByParticipantKey[it] = rec.peerId }
+            if (rec.status == PeerVerificationStatus.SAS_PENDING) {
+                pendingSasLru.add(rec.peerId)
+            }
+        }
+        evictPendingIfNeeded()
+    }
+
+    private fun touchPending(peerId: PeerId) {
+        pendingSasLru.remove(peerId)
+        pendingSasLru.add(peerId)
+        evictPendingIfNeeded()
+    }
+
+    private fun evictPendingIfNeeded() {
+        val iter = pendingSasLru.iterator()
+        while (pendingSasLru.size > maxPendingRecords && iter.hasNext()) {
+            val oldestId = iter.next()
+            iter.remove()
+            val rec = recordsByPeerId[oldestId]
+            if (rec != null && rec.status == PeerVerificationStatus.SAS_PENDING) {
+                recordsByPeerId.remove(oldestId)
+                val pKey = rec.boundParticipantKey
+                if (pKey != null && peerIdByParticipantKey[pKey] == oldestId) {
+                    peerIdByParticipantKey.remove(pKey)
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_PENDING_RECORDS: Int = 128
+    }
 
     override fun getRecord(peerId: PeerId): PeerTrustRecord? = recordsByPeerId[peerId]
 
@@ -262,6 +353,9 @@ class InMemoryPeerTrustStore : PeerTrustStore {
                 peerIdByParticipantKey[participantKey] = presentedIdentity.peerId
                 return TrustEvaluationResult.Allowed(updated)
             }
+            if (existing.status == PeerVerificationStatus.SAS_PENDING) {
+                touchPending(presentedIdentity.peerId)
+            }
             return TrustEvaluationResult.Allowed(existing)
         }
 
@@ -276,6 +370,7 @@ class InMemoryPeerTrustStore : PeerTrustStore {
         if (participantKey != null) {
             peerIdByParticipantKey[participantKey] = presentedIdentity.peerId
         }
+        touchPending(presentedIdentity.peerId)
         return TrustEvaluationResult.Allowed(record)
     }
 
@@ -291,6 +386,9 @@ class InMemoryPeerTrustStore : PeerTrustStore {
         require(existing.status != PeerVerificationStatus.KEY_MISMATCH) {
             "Cannot verify peer ${peerId.value} in KEY_MISMATCH state"
         }
+        require(existing.status != PeerVerificationStatus.REJECTED) {
+            "Cannot verify peer ${peerId.value} in REJECTED state"
+        }
         val effectiveParticipantKey = participantKey ?: existing.boundParticipantKey
         val verified = existing.copy(
             status = PeerVerificationStatus.VERIFIED,
@@ -299,6 +397,7 @@ class InMemoryPeerTrustStore : PeerTrustStore {
             lastSasNumericCode = sasCode.numericSixDigits
         )
         recordsByPeerId[peerId] = verified
+        pendingSasLru.remove(peerId)
         if (effectiveParticipantKey != null) {
             peerIdByParticipantKey[effectiveParticipantKey] = peerId
         }
@@ -312,6 +411,7 @@ class InMemoryPeerTrustStore : PeerTrustStore {
         }
         val rejected = existing.copy(status = PeerVerificationStatus.REJECTED)
         recordsByPeerId[peerId] = rejected
+        pendingSasLru.remove(peerId)
         return rejected
     }
 

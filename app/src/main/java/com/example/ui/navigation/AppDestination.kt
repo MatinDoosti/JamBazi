@@ -1,10 +1,19 @@
 package com.example.ui.navigation
 
+import com.example.game.esmfamil.EsmFamilConstants
+
 /**
- * مسیرهای ناوبری پوسته پایه در فاز ۱.
+ * مسیرهای ناوبری یکپارچه «جمع‌بازی».
  */
 sealed interface AppDestination {
     data object Home : AppDestination
     data object Settings : AppDestination
+    data object PartyStats : AppDestination
+    data object PlayerProfile : AppDestination
+    data object TournamentSetup : AppDestination
+    data object TournamentHub : AppDestination
     data class GameDetail(val gameId: String) : AppDestination
+    data class CreateRoom(val preselectedGameId: String = EsmFamilConstants.GAME_ID) : AppDestination
+    data object JoinRoom : AppDestination
+    data object LiveSession : AppDestination
 }

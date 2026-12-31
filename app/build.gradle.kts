@@ -1,11 +1,9 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 android {
@@ -13,46 +11,90 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.jambazi.kqvmpx"
+    applicationId = "com.jambazi.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "0.2.0-phase2"
+    versionCode = 6
+    versionName = "1.5.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
+
+  val keystorePropsFile = rootProject.file("keystore.properties")
+  val keystoreProps = Properties().apply {
+    if (keystorePropsFile.isFile) {
+      keystorePropsFile.inputStream().use { load(it) }
+    }
+  }
+  val resolvedReleaseKeystorePath = keystoreProps.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    ?: "${rootDir}/my-upload-key.jks"
+  val resolvedReleaseKeystoreFile = file(resolvedReleaseKeystorePath)
+  val resolvedReleaseStorePassword = keystoreProps.getProperty("storePassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+  val resolvedReleaseKeyAlias = keystoreProps.getProperty("keyAlias")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: "upload"
+  val resolvedReleaseKeyPassword = keystoreProps.getProperty("keyPassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+  val hasReleaseSigning = resolvedReleaseKeystoreFile.isFile &&
+    !resolvedReleaseStorePassword.isNullOrBlank() &&
+    !resolvedReleaseKeyPassword.isNullOrBlank()
+  val localDebugKeystoreFile = file("${rootDir}/debug.keystore")
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      if (hasReleaseSigning) {
+        storeFile = resolvedReleaseKeystoreFile
+        storePassword = resolvedReleaseStorePassword
+        keyAlias = resolvedReleaseKeyAlias
+        keyPassword = resolvedReleaseKeyPassword
+      }
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      if (localDebugKeystoreFile.isFile) {
+        storeFile = localDebugKeystoreFile
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
     }
   }
 
   buildTypes {
     release {
+      val enableReleaseMinify = providers.gradleProperty("jambazi.enableMinify")
+        .map { it.toBoolean() }
+        .orElse(true)
+        .get()
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = enableReleaseMinify
+      isShrinkResources = enableReleaseMinify
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      if (localDebugKeystoreFile.isFile) {
+        signingConfig = signingConfigs.getByName("debugConfig")
+      }
+    }
+  }
+  packaging {
+    resources {
+      excludes += setOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "META-INF/LICENSE*",
+        "META-INF/NOTICE*",
+        "DebugProbesKt.bin"
+      )
     }
   }
   compileOptions {
@@ -80,15 +122,7 @@ ksp {
   arg("room.generateKotlin", "true")
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+// Unused Firebase/Secrets plugins removed (zero Firebase/API keys used).
 
 // Unused Phase 2+ dependencies are commented out to keep Phase 1 lightweight and fast.
 dependencies {
@@ -141,6 +175,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  testImplementation("com.google.zxing:core:3.5.3")
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
@@ -150,4 +185,62 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
+}
+
+// Standalone zero-knowledge JBRL relay server fat JAR (pure JVM, zero new plugins/dependencies).
+tasks.register<org.gradle.jvm.tasks.Jar>("packageRelayServerJar") {
+  group = "distribution"
+  description = "Packages the standalone pure-JVM JamBazi zero-knowledge JBRL relay server fat JAR."
+  dependsOn("compileReleaseKotlin")
+
+  archiveFileName.set("jambazi-relay-server.jar")
+  destinationDirectory.set(layout.buildDirectory.dir("libs"))
+  duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+  val releaseClassesDir = layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/release/compileReleaseKotlin/classes"
+  )
+  from(releaseClassesDir) {
+    include(
+      "com/example/transport/relay/RelayProtocolCodec*.class",
+      "com/example/transport/relay/RelayPacket*.class",
+      "com/example/transport/relay/RelayProtocolException*.class",
+      "com/example/transport/relay/RelayErrorCode*.class",
+      "com/example/transport/relay/JamBaziRelayServer*.class",
+      "com/example/transport/relay/RelayCliConfig*.class",
+      "com/example/transport/relay/RelayRoom*.class",
+      "com/example/transport/relay/RelayServerStats*.class",
+      "com/example/transport/PeerEndpointAddress*.class",
+      "com/example/transport/TransportKind*.class"
+    )
+  }
+
+  val runtimeClasspathConfig = configurations.named("releaseRuntimeClasspath")
+  val runtimeJarsProvider = runtimeClasspathConfig.flatMap { cfg ->
+    cfg.incoming.artifactView {
+      componentFilter { id ->
+        val display = id.displayName
+        display.contains("kotlin-stdlib") || display.contains("kotlinx-coroutines-core-jvm")
+      }
+    }.files.elements
+  }.map { locations ->
+    locations.map { zipTree(it.asFile) }
+  }
+  from(runtimeJarsProvider) {
+    exclude(
+      "META-INF/*.SF",
+      "META-INF/*.DSA",
+      "META-INF/*.RSA",
+      "META-INF/MANIFEST.MF",
+      "DebugProbesKt.bin"
+    )
+  }
+
+  manifest {
+    attributes(
+      "Main-Class" to "com.example.transport.relay.JamBaziRelayServerCliKt",
+      "Implementation-Title" to "JamBazi Zero-Knowledge Relay Server",
+      "Implementation-Version" to (android.defaultConfig.versionName ?: "1.5.0")
+    )
+  }
 }

@@ -18,11 +18,14 @@ data class RaftLogEntry(
     val term: Long,
     val type: RaftLogEntryType,
     val actionId: ActionId?,
-    val envelope: VersionedPayloadEnvelope
+    val envelope: VersionedPayloadEnvelope,
+    val originPeerId: String? = null,
+    val consensusLogicalMs: Long = 0L
 ) {
     init {
         require(index >= 1L) { "RaftLogEntry index must be >= 1, got $index" }
         require(term >= 1L) { "RaftLogEntry term must be >= 1, got $term" }
+        require(consensusLogicalMs >= 0L) { "RaftLogEntry consensusLogicalMs must be >= 0, got $consensusLogicalMs" }
         if (type == RaftLogEntryType.COMMAND) {
             require(actionId != null) { "COMMAND log entry must carry a stable ActionId" }
         }

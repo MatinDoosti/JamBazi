@@ -74,22 +74,119 @@
 - **انتقال رهبری (§3.10):** افزودن `TimeoutNowRequest/Response` و `transferLeadership(targetId)` با توقف موقت پیشنهادها، همگام‌سازی سریع هدف، دور زدن کنترل‌شده `PreVote` و انصراف تمیز در تایم‌اوت.
 - **حاکمیت اتاق خالص و قطعی (`com.example.governance`):** پیاده‌سازی `RoomGovernanceModels`، `RoomGovernanceCommand` + کدگذار باینری `RoomGovernanceCodec` (`JBG1`)، ماشین وضعیت قطعی `RoomGovernanceStateMachine` و هماهنگ‌کننده `RoomGovernanceCoordinator` با تفکیک کامل `technicalRaftLeaderId` از `humanHostPlayerId`، حالت الف (Ready-Lock)، حالت ب (ارتقای قطعی میزبان بر اساس `min(joinOrder)` / `min(playerId)`)، اتصال مجدد و رأی‌گیری اکثریت قاطع پایان زودهنگام (۲۰ ثانیه مهلت، ۳۰ ثانیه انتظار و بازمحاسبه پویا در خروج بازیکن).
 
-## ۳. تصمیم‌های مصوب معماری برای فازهای ۵ تا ۸ (در فاز ۴ پیاده‌سازی نشده‌اند)
+## ۲.۶ امنیت محلی، رمزنگاری E2E و حریم خصوصی پیاده‌سازی‌شده در فاز ۵
 
-این تصمیم‌ها در فاز ۰ نهایی شده‌اند و به‌عنوان قرارداد معماری فازهای بعدی محفوظ می‌مانند:
+جزئیات کامل در `docs/SECURITY.md` مستند شده است. خلاصه اجزای اضافه‌شده در فاز ۵:
+
+- **وابستگی رمزنگاری معتبر:** افزودن `com.google.crypto.tink:tink-android:1.16.0` در کاتالوگ نسخه و `app/build.gradle.kts` (بدون هیچ رمزنگاری سفارشی).
+- **هسته خالص و مستقل از اندروید (`com.example.security.*`):**
+  - `SecurityModels` و `IdentityCryptoAndStore`: کلیدهای هویت بلندمدت `Ed25519` (Tink) و `ECDSA P-256` (`secp256r1` / `SHA256withECDSA`)، اشتقاق قطعی `PeerId` از کلید عمومی، مقایسه زمان‌ثابت `ConstantTime`، و مخزن اعتماد `PeerTrustStore` (TOFU + SAS Pinning با شکست بسته `KEY_MISMATCH`).
+  - `HandshakeAndSasProtocol`: دست‌دادن ۳ پیامی احراز هویت متقابل (`ClientHello` / `ServerHello` / `ClientFinish`) با تبادل کلید موقت `X25519` (محرمانگی پیش‌رو و صفرسازی فوری اسرار موقت)، اشتقاق کلیدهای جهتی مجزا (`i2r`/`r2i`) و کد ۶ رقمی فارسی SAS از طریق `HKDF-SHA256` روی رونوشت کامل امضاشده.
+  - `SecureFrameAndChannel`: قالب باینری قطعی `JBS1` با رمزنگاری احرازشده `AES-256-GCM` (`Tink AesGcmJce`), پنجره لغزان ضدبازپخش ۱۲۸ بسته‌ای (`SlidingWindowReplayFilter` با گارد خواندنی پیش از AEAD)، دفع بازتاب (`SecurityDirection`)، جداسازی اتاق/نشست و گارد سقف پیام/Nonce (`RekeyRequired`).
+  - `PrivatePayloadSealer` و `PeerAdmissionSecurityGate`: بسته‌بندی `HPKE (RFC 9180)` (`DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM`) مقید به `(roomId, purpose, recipientPeerId)` برای محموله‌های خصوصی لایه‌های ۲ و ۴، به همراه دروازه پذیرش خوشه/حاکمیت که هر همتای تأییدنشده، ردشده یا دارای `KEY_MISMATCH` را مسدود می‌کند.
+  - `RaftRpcBinaryCodec` (`JBR1`) و `SecureFaultyTransportBridge`: انتقال رمزنگاری‌شده تمام ۱۰ پیام `RaftMessage` روی شبیه‌ساز خطای قطعی فاز ۳/۴.
+- **آداپتور ذخیره‌سازی امن اندروید (`com.example.data.security.AndroidKeyStoreIdentityStore`):** پشتیبانی از نگهداری سخت‌افزاری مستقیم `ECDSA_P256` در `AndroidKeyStore` و پیچیدن `ED25519` با کلید اصلی AEAD در `AndroidKeyStore` (`AndroidKeystoreKmsClient`) همراه با AAD مقید به `alias` و سیاست عدم پشتیبان‌گیری `STRICT_PRIVACY`.
+
+## ۲.۷ معماری ماژولار موتور بازی، کاتالوگ واقعی و «اسم فامیل» پیاده‌سازی‌شده در فاز ۶
+
+جزئیات کامل در `docs/GAMES.md` مستند شده است. خلاصه اجزای اضافه‌شده در فاز ۶:
+
+- **قرارداد توسعه‌پذیر موتور بازی (`com.example.game.core.*`):**
+  - `EngineBackedGamePlugin<S, C>`، `GamePluginDescriptor`، `GameSessionStateMachine` و کدگذار سیمی `GameCommandWireCodec` (`JGM1` داخل `VersionedPayloadEnvelope` با نوع `jambazi/game-cmd`).
+  - `RoomAndGameStateMachine` و `RoomGameCoordinator`: پل یکپارچه Raft + حاکمیت اتاق + موتور بازی (اشتقاق بذر ۳۲ بایتی قطعی از لاگ تعهدشده Raft، مدیریت `StartMatch`، خروج/قطع اتصال/بازگشت، رأی‌گیری پایان زودهنگام فاز ۴ و فرمان جدید `CompleteMatch` با کد عملیات `14` در `JBG1` برای بازگشت تمیز به لابی).
+  - `HiddenStateSealerHook` و `HpkeHiddenStateSealerHook`: مرز پیش‌رو متصل به `PrivatePayloadSealer` (HPKE فاز ۵) برای بازی‌های آینده دارای وضعیت مخفی (جاسوس، اونو، اسم رمز، ۱۱ برگ).
+  - `LocalPrivateDraftController`: پیاده‌سازی چرخه ۴ مرحله‌ای پیش‌نویس محلی خصوصی (`LOCAL_TYPING -> LOCK_FLUSHING -> COMMITTED_REVEALED -> CLEARED`).
+- **نخستین پلاگین بازی واقعی — «اسم فامیل» (`com.example.game.esmfamil.*`):**
+  - `PersianWordNormalizer` (الفبای استاندارد ۲۷ حرفی فارسی، نرمال‌سازی قطعی و پیشنهاد امتیاز پایه `{0, 5, 10, 20}`), `EsmFamilModels` (ستون‌های سفارشی، رتبه‌بندی مسابقه‌ای `1, 1, 3`), `EsmFamilBinaryCodec` (`JBF1`), `EsmFamilStateMachine` (قفل هم‌زمان استاپ با آستانه پویا، پنجره مهلت محدود منطقی، امتیازدهی `{0, 5, 10, 20}` در هر دو حالت `PLAYER_HOST` و `HOSTLESS_READY_LOCK`) و `EsmFamilGamePlugin` ثبت‌شده به‌عنوان `PRODUCTION_READY` در `DefaultGameRegistry.create()` همراه با تصویر محلی اختصاصی کارت بازی.
+
+## ۲.۸ شبکه محلی آفلاین و کنترلر نشست زنده پیاده‌سازی‌شده در فاز ۷A
+
+جزئیات کامل در `docs/NETWORKING.md` مستند شده است. خلاصه اجزای اضافه‌شده در فاز ۷A:
+
+- **لایه انتقال چندبستری کاملاً آفلاین (`com.example.transport.*`):** قرارداد یکپارچه `LocalPeerTransport` و `TransportOrchestrator`، فریم‌بندی طول‌پیشوندی ضد OOM (`LengthPrefixedFrameStream` / `JBFW`) و بسته سیمی `TransportWirePacket` (`JBTW`: صرفاً Handshake + فریم `JBS1` + `KeepAlive` بدون امکان ساختاری ارسال متن‌ساده Raft/بازی)، `TcpLocalPeerTransport` (Wi-Fi LAN / Hotspot / Loopback)، کشف دوگانه `AndroidNsdDiscoveryAdapter` + `UdpLanDiscoveryBeacon` (`JBD1`) + `LocalOnlyHotspotAdapter` + کد پیوستن فشرده `CompactJoinCode` (`JB1-...` / `IP:Port`)، پشتیبان آفلاین `BluetoothRfcommTransport`، آداپتورهای `WifiDirectCapabilityAdapter` و `OptionalNearbyAvailabilityProbe` (بدون وابستگی GMS)، `TransportPermissionChecker` و `TransportSelector`.
+- **کنترلر تک‌نخی نشست زنده و سرویس پیش‌زمینه (`com.example.session.*`):** `LiveSessionRuntimeController` روی یک نخ اختصاصی (Actor) متصل به `MonotonicSessionClock`، `SessionSecurityManager` (اجرای fail-closed فاز ۵، شکست تساوی هم‌زمان و اتصال مجدد X25519 برای کلید پین‌شده)، پیام‌های مالتی‌پلکس درون `JBS1` (`JBSM`)، خودکارسازی پذیرش دو مرحله‌ای §4.1، تخلیه خودکار `LocalPrivateDraftController` هنگام قفل دور و خروج باوقار رهبر (§3.10)، به همراه `JamBaziSessionForegroundService` (`connectedDevice`) و مجوزهای استاندارد Google Play در `AndroidManifest.xml`.
+
+## ۲.۹ اتصال تولیدی اندروید و رابط کاربری زنده پیاده‌سازی‌شده در فاز ۷B
+
+در فاز ۷B کل پشته فنی فازهای ۲ تا ۷A به لایه رابط کاربری فارسی RTL در Jetpack Compose متصل و به بسته APK مستقل و قابل نصب تبدیل شد:
+
+- **تشخیص شبکه محلی و مدیریت نشست تولیدی (`LocalNetworkAddressProvider`, `JamBaziSessionManager`):**
+  - `LocalNetworkAddressProvider` (در `com.example.transport`) رابط‌های غیرحلقوی فعال سیستم را اسکن می‌کند و با اولویت هات‌اسپات (`ap*`/`swlan*`/`softap*`/`tether*`/`192.168.43.*`) سپس وای‌فای (`wlan*`) و سپس IPv4 محلی سایت (با حذف `rmnet*`/`tun*`/`lo`) نشانی واقعی قابل تبلیغ و کد پیوستن `JB1-...` را تولید یا راهنمای فارسی آفلاین نمایش می‌دهد.
+  - `JamBaziSessionManager : SessionGateway` (متصل در `DefaultAppContainer`) هر نشست را با `RoomRaftStorage` واقعی (`RaftLogDatabase` v2 با `WAL` + `synchronous=FULL`)، `AndroidKeyStoreIdentityStore`، `TransportOrchestrator` (`TcpLocalPeerTransport` + `CompositeLanDiscoveryBackend(AndroidNsdDiscoveryAdapter, UdpLanDiscoveryBeacon)` + `BluetoothRfcommTransport`)، `DefaultGameRegistry.create()` و مدیریت خودکار `JamBaziSessionForegroundService` (شروع هنگام ساخت/پیوستن، توقف تمیز در خروج امن یا دکمه «پایان نشست» اعلان) اجرا می‌کند.
+- **صفحات و جریان‌های کامل Jetpack Compose فارسی RTL (`com.example.ui.session.*` و `com.example.ui.esmfamil.*`):**
+  - `SessionViewModel` + مسیرهای ناوبری `CreateRoom`، `JoinRoom` و `LiveSession` متصل به `HomeScreen` و `GameDetailScreen`.
+  - `PermissionsAndTransportUi`: انتخابگر حالت انتقال (`خودکار`/`وای‌فای و هات‌اسپات`/`بلوتوث`)، بنر وضعیت شبکه محلی و درخواست مجوز زمان اجرا (`RequestMultiplePermissions`) با بازگشت ایمن به وای‌فای/هات‌اسپات بدون کرش و بدون GMS.
+  - `CreateRoomScreen` و `JoinRoomScreen`: ساخت اتاق (حالت الف یا ب، ظرفیت ۲..۱۲، نام نمایشی)، کشف خودکار اتاق‌های محلی و پیوستن دستی با کد `JB1-...` یا `IP:Port`.
+  - `SecurityVerificationOverlays`: دیالوگ تأیید ۶ رقمی فارسی SAS (`PendingSasVerificationDialog`) و هشدار امنیتی قرمز شکست بسته `KEY_MISMATCH` (`KeyMismatchSecurityAlertDialog`).
+  - `RoomLobbyScreen`: کپی تک‌لمسی کد پیوستن/IP، فهرست شرکت‌کنندگان با نشان‌های وضعیت و رهبر فنی/میزبان انسانی، Ready-Lock حالت الف، کنترل‌های اخراج/انتقال میزبانی حالت ب، دکمه تنظیمات بازی و دیالوگ تأیید خروج امن.
+  - صفحات زنده «اسم فامیل»: `EsmFamilSettingsSheet` (`۱..۱۵` ستون، تعداد راند، آستانه استاپ و تایمر اختیاری)، `EsmFamilWritingScreen` (`WRITING` + قفل هم‌زمان `LOCKED_COLLECTING`)، `EsmFamilReviewAndScoringScreen` (چیپ‌های `{۰، ۵، ۱۰، ۲۰}` و تأیید امتیازها) و `EsmFamilScoreboardScreen` + `EarlyTerminationVoteBanner` (`ROUND_RESULTS`، `MATCH_FINISHED` و رأی‌گیری ۲۰ ثانیه‌ای پایان زودهنگام / کول‌داون ۳۰ ثانیه‌ای).
+- **تعمیم چندبازی و پلاگین دوم «نقطه و خط» (فاز ۸ — `com.example.game.dotsandboxes.*` و `com.example.ui.dotsandboxes.*`):**
+  - `DotsAndBoxesGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` در کنار `EsmFamilGamePlugin` و تصویر `R.drawable.dots_and_boxes_card_1797366222876`، بدون هیچ تغییر در Raft، امنیت یا لایه انتقال).
+  - `DotsAndBoxesStateMachine` و `DotsAndBoxesBinaryCodec` (`JBDB` = `0x4A424442` داخل `JGM1`/`JBE1`): موتور خالص Kotlin برای `۲..۶` بازیکن، صفحات `۴×۴` تا `۸×۸`، نوبت جایزه ۱ و ۲ خانه، تایمر منطقی اختیاری با Auto-Pass قطعی و رتبه‌بندی مسابقه‌ای (`1, 1, 3`).
+  - تعمیم `LiveSessionRuntimeController`، `JamBaziSessionManager`، `SessionViewModel`، `RoomLobbyScreen` (انتخابگر بازی درون همان اتاق بدون قطع اتصال یا SAS مجدد + کنترل سقف بازیکن) و `LiveSessionScreen` (مسیریابی پویا بر پایه `activeGameId` به `DotsAndBoxesSettingsSheet`، `DotsAndBoxesGameplayScreen` و `DotsAndBoxesResultsScreen`).
+- **خط‌لوله وضعیت مخفی HPKE و پلاگین سوم «جاسوس» (فاز ۹ — `com.example.game.spy.*`, `com.example.ui.spy.*`):**
+  - `HiddenStateDistribution.kt` (`com.example.game.core`): زیرساخت قابل استفاده مجدد شامل `HiddenDealContext`، `SealedHiddenDealEnvelopeCodec` (`JBH1` = `0x4A424831`)، تعهد `HiddenStateCommitment` (`SHA-256`) و `HiddenStateDealer` برای توزیع محرمانه کارت‌های بازیکن بدون درج هیچ متن ساده‌ای در لاگ Raft، SQLite یا شبکه.
+  - تبادل احرازشده کلید عمومی HPKE (`HpkeKeyBindingAuth` درون `JBSM` `PeerHelloMetadata` / `JoinClusterRequest` روی کانال `JBS1` با نگهداری رمزنگاری‌شده کلید خصوصی در `AndroidKeyStoreIdentityStore`)، بازگردانی هم‌تراز `helloReceivedFromPeers` در SAS نامتقارن و محافظ هم‌زمانی تولید قرعه `proposedSpyDealActionIds` در `LiveSessionRuntimeController`.
+  - `SpyGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_spy_game_1797365335240`)، `SpyLocationCatalog` (۳۲ مکان فارسی)، `SpyStateMachine` (`۳..۱۲` بازیکن، `DEALING_PENDING -> ROLE_REVEAL -> DISCUSSION -> VOTING/FINAL_VOTING -> SPY_GUESS -> ROUND_REVEAL -> MATCH_FINISHED`)، کدگذار `SpyBinaryCodec` (`JBSP` = `0x4A425350`) و رابط کاربری فارسی RTL (`SpySettingsSheet` و `SpyGameplayAndRevealScreens`).
+
+- **پلاگین چهارم «کدنیمز» و حالت‌های کلاسیک/دوئت (فاز ۱۰ — `com.example.game.codenames.*`, `com.example.ui.codenames.*`):**
+  - `CodenamesGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_codenames_game_1797433966922`)، `CodenamesWordCatalog` (۲۲۰+ واژه فارسی + واژگان سفارشی)، `CodenamesStateMachine` (`CLASSIC_TEAMS` برای ۴..۱۲ نفر و `DUET_COOP` برای ۲..۴ نفر)، کدگذار `CodenamesBinaryCodec` (`JBCN` = `0x4A42434E`, ۱۳ فرمان)، مهروموم نقشه کلید با HPKE و تعهد `SHA-256` کارت‌به‌کارت، به همراه صفحات Compose (`CodenamesTeamSetupScreen`, `CodenamesBoardScreen`, `CodenamesSettingsSheet`).
+- **ماژول دسته‌کارت مخفی مشترک و هسته پلاگین پنجم «اونو» (فاز ۱۱A — `com.example.game.carddeck.*`, `com.example.game.uno.*`):**
+  - `com.example.game.carddeck.*`: موتور قابل استفاده مجدد `CardDeckHpkeEngine`، تعهد اسلات‌به‌اسلات و کل دسته `CardDeckCommitment` (`SHA-256`) و کدگذار باینری `CardDeckBinaryCodec` (`JBCD` = `0x4A424344`) برای بازی‌های کارتی مخفی.
+  - `com.example.game.uno.*`: `UnoGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_uno_game_1797435012738`)، `UnoStateMachine`، `UnoDealGenerator` و `UnoBinaryCodec` (`JBUN` = `0x4A42554E`, ۱۸ فرمان) برای ۲ تا ۱۰ بازیکن (۱۰۸/۲۱۶ کارت، حالت‌های `PARTY_STACKING` و `CLASSIC`)؛ به‌همراه چیدمان ۳ ستونی فشرده انتخاب‌گر ۵+ بازی در `RoomLobbyScreen`.
+- **اتصال نشست زنده و رابط کاربری فارسی RTL بازی «اونو» (فاز ۱۱B و ۱۱C — `LiveSessionRuntimeController`, `SessionViewModel`, `com.example.ui.uno.*`):**
+  - اتصال کامل `UnoGamePlugin` به `LiveSessionRuntimeController` (`driveUnoLifecycleOnActor` و نگهداری دست محرمانه در RAM)، `JamBaziSessionManager`، `SessionViewModel`، `RoomLobbyScreen`، `LiveSessionScreen` و `AppRoot`.
+  - پیاده‌سازی رابط کاربری با الهام از `UNO!` متل با توکن‌های رنگی معنایی در `Color.kt` (`UnoSettingsSheet`، `UnoCardVisuals`، `UnoDialogsAndModals` و `UnoGameplayAndResultsScreens`) و نسخه‌های `FLIP`، `NO_MERCY` و `ALL_WILD` روی کدگذار `JBUN` v2.
+- **ماژول دسته‌کارت استاندارد ۵۲ برگی و پلاگین ششم «هفت خبیث» (فاز ۱۲ — `com.example.game.carddeck.StandardPlayingCard`, `com.example.ui.carddeck.PlayingCardVisuals`, `com.example.game.haftkhabis.*`, `com.example.ui.haftkhabis.*`):**
+  - `StandardPlayingCard.kt` و `PlayingCardVisuals.kt`: قرارداد مشترک ۵۲ کارتی (`PlayingSuit`/`PlayingRank`/`standardDeck52`/`doubleDeck104`) برای بازاستفاده مستقیم در «هفت خبیث» (فاز ۱۲) و «چهاربرگ» (فاز ۱۳).
+  - `HaftKhabisGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_haft_khabis_game_1797499963161`), `HaftKhabisStateMachine`, `HaftKhabisDealGenerator`, `HaftKhabisBinaryCodec` (`JBHK` = `0x4A42484B`) برای `۲..۱۰` بازیکن، ۶ کارت ویژه (`7/8/10/A/J/2`)، ضریب `2×` پایان با سرباز، فریاد «تک کارت!»، اتصال `driveHaftKhabisLifecycleOnActor` با نگهداری دست محرمانه صرفاً در RAM و صفحات فارسی RTL (`HaftKhabisSettingsSheet`، `HaftKhabisGameplayScreen`، `HaftKhabisResultsScreen`).
+- **پلاگین هفتم «چهاربرگ / پاسور» (فاز ۱۳ — `com.example.game.chaharbarg.*` و `com.example.ui.chaharbarg.*`):**
+  - `ChaharBargGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_chahar_barg_1797504497974`، بازاستفاده مستقیم از `StandardPlayingCard` و `PlayingCardVisuals` و `CardDeckHpkeEngine`)، `ChaharBargStateMachine`، `ChaharBargDealGenerator`، `ChaharBargBinaryCodec` (`JBCB` = `0x4A424342`، ۷ فرمان) برای ۲، ۳ یا ۴ بازیکن (تیمی ۲ به ۲ ضربدری)، حالت‌های `CLASSIC_62`، `COMPETITIVE_104` و `OPEN_FACE` (چهاربرگ روباز)، جمع ۱۱، سور و امتیازدهی ۲۰ امتیازی (از جمله انتقال ۷ امتیاز خاج در تساوی ۳ نفره)، اتصال `driveChaharBargLifecycleOnActor` و صفحات فارسی RTL (`ChaharBargSettingsSheet`، `ChaharBargGameplayScreen`، `ChaharBargResultsAndDialogs`).
+
+- **پلاگین هشتم «خفاشی / Biss 20» (فاز ۱۴ — `com.example.game.khafashi.*` و `com.example.ui.khafashi.*`):**
+  - `KhafashiGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_khafashi_game_1797509033334`)، `KhafashiMissionCatalog` (۳۵ جنگولک فارسی + ۱۵ سفارشی)، `KhafashiStateMachine` (`۲..۱۲` بازیکن، ۴ سطح `۶/۱۰/۱۴/۱۸`، جابه‌جایی ۲ عدد اولیه، مخفی‌شدن حافظه‌ای قوانین، داوری و تایمر منطقی)، کدگذار `KhafashiBinaryCodec` (`JBKH` = `0x4A424B48`، ۷ فرمان) و صفحات فارسی RTL (`KhafashiSettingsSheet`، `KhafashiGameplayScreen`، `KhafashiResultsAndDialogs`).
+- **پلاگین نهم و پایانی «یوگی» (فاز ۱۵ — `com.example.game.yogi.*` و `com.example.ui.yogi.*`):**
+  - `YogiGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_yogi_game_1797515805672_1797530231913` و تکمیل ردیف ۳×۳ لابی)، `YogiCardCatalog` (۵۴ کارت مصور سبز و نارنجی + تا ۱۵ کارت سفارشی با فیلتر خودکار `requiresPhysicalCard`)، `YogiStateMachine` (`۲..۱۲` بازیکن، ۳ حالت کلاسیک/گورو/چندجانه، تایمر منطقی `۰/۱۰/۱۵/۲۰` ثانیه، داوری `VIOLATION_REVIEW` و `SUDDEN_DEATH_HOLD`)، کدگذار `YogiBinaryCodec` (`JBYG` = `0x4A425947`، ۸ فرمان) و رابط کاربری مصور فارسی RTL (`YogiCardVisuals`، `YogiSettingsSheet`، `YogiGameplayScreen`، `YogiResultsAndDialogs`).
+
+## ۳. قرارداد معماری پایدار (تکمیل کاتالوگ ۹ بازی تا پایان فاز ۱۵)
+
+تصمیم‌های مصوب فاز ۰ هم‌اکنون در کل کد تولیدی فازهای ۱ تا ۱۵ پیاده‌سازی شده‌اند و به‌عنوان قرارداد پایدار سیستم محفوظ می‌مانند:
 
 ### ۳.۱ دو حالت اداره اتاق (Governance Modes)
-- **حالت الف (بدون میزبان انسانی — Mode A):** هماهنگ‌کننده فنی به‌طور نامرئی انتخاب می‌شود. برای جلوگیری از تعارض تنظیمات لابی از سازوکار **قفل آمادگی (Ready-Lock)** استفاده می‌شود: هر تغییر تاییدشده (committed) در تنظیمات لابی، وضعیت «آماده» همه بازیکنان را بازنشانی می‌کند و شروع مسابقه مستلزم دستیابی مجدد به شرط آمادگی است.
+- **حالت الف (بدون میزبان انسانی — Mode A):** هماهنگ‌کننده فنی به‌طور نامرئی انتخاب می‌شود. برای جلوگیری از تعارض تنظیمات لابی از سازوکار **قفل آمادگی (Ready-Lock)** استفاده می‌شود: هر تغییر تاییدشده (committed) در تنظیمات لابی (از جمله تغییر بازی انتخاب‌شده)، وضعیت «آماده» همه بازیکنان را بازنشانی می‌کند و شروع مسابقه مستلزم دستیابی مجدد به شرط آمادگی است.
 - **حالت ب (میزبان بازیکن — Mode B):** میزبان انسانی یکی از ۱۲ صندلی اتاق را اشغال می‌کند و نقش اداری او (`adminPlayerId`) کاملاً از نقش هماهنگ‌کننده فنی (`raftLeaderId`) جدا است. در صورت خروج دائمی میزبان، بازیکن متصل بعدی به‌صورت قطعی بر اساس کمترین `joinOrder` (و شکست تساوی با کمترین `playerId`) به میزبانی ارتقا می‌یابد.
 
 ### ۳.۲ پایان زودهنگام مسابقه
 - نیازمند **اکثریت قاطع (Strict Majority)** اعضای واجد رأی: `yesVotes >= floor(E / 2) + 1` که در آن `E = |VotingMembers|`.
 - مهلت رأی‌گیری ۲۰ ثانیه و دوره انتظار (cooldown) میان پیشنهادها ۳۰ ثانیه است.
 
-### ۳.۳ اجماع، پایداری و حریم خصوصی
-- **الگوریتم اجماع (فازهای ۳ و ۴):** Raft استاندارد مطابق مقاله Ongaro & Ousterhout شامل §5.4.1 (Election Restriction)، §5.4.2 (تعهد غیرمستقیم مدخل‌های دوره قبلی فقط پس از ثبت و تعهد یک مدخل در دوره جاری از جمله `NO_OP`، بدون بازیابی مدخل‌های غایب در لاگ رهبر جدید)، §4.1 (Single-Server Membership Changes)، §4.2.1–4.2.3 (Catch-up و خروج رهبر)، §3.10 (Leadership Transfer) و §9.6 (PreVote).
+### ۳.۳ اجماع، پایداری، امنیت و کاتالوگ کامل ۹ بازی
+- **الگوریتم اجماع (فازهای ۳ و ۴):** Raft استاندارد مطابق مقاله Ongaro & Ousterhout شامل §5.4.1، §5.4.2 (`NO_OP`)، §4.1–4.2، §3.10 (Leadership Transfer)، §6.2 (CheckQuorum) و §9.6 (PreVote).
 - **زمان‌بندی‌های هم‌تراز:** `heartbeat = 1s`، `CheckQuorum / minElectionTimeout = 4s`، بازه `electionTimeout = 4.0s..6.5s`، و `checkpoint = 5s`.
-- **ذخیره‌سازی دوام‌پذیر (زیرساخت فاز ۲ پیاده‌سازی شد؛ جداول Raft/بازی در فازهای ۳ تا ۶ اضافه می‌شوند):** SQLite با Room در حالت `WAL` و `PRAGMA synchronous = FULL` برای وضعیت پایدار و DataStore برای تنظیمات سبک کاربر.
-- **حریم خصوصی سخت‌گیرانه (`STRICT_PRIVACY`):** تفکیک ۴ لایه داده (عمومی اجماعی، خصوصی بازیکن، پیش‌نویس محلی ۴ مرحله‌ای برای «اسم فامیل»، و محرمانه بازی در هماهنگ‌کننده با قانون بازنشانی دور در صورت از دست رفتن هماهنگ‌کننده دارای وضعیت مخفی).
-- **امنیت محلی (فاز ۵):** کلید هویت دستگاه در `AndroidKeyStore` (ECDSA P-256)، رمزنگاری محموله‌های خصوصی با `Google Tink 1.16.0` (HPKE / AES256_GCM) و تأیید مستقل SAS در اتاق.
-- **انتقال آفلاین (فاز ۷):** لایه ۷A شامل Wi-Fi LAN / Hotspot روی TCP و کشف mDNS/NSD، و لایه ۷B شامل Nearby Connections / Wi-Fi Direct / Bluetooth همراه با آزمون روی دستگاه‌های فیزیکی.
+- **ذخیره‌سازی دوام‌پذیر (فازهای ۲ تا ۱۵):** SQLite با Room در حالت `WAL` و `PRAGMA synchronous = FULL` برای وضعیت پایدار و DataStore برای تنظیمات سبک کاربر.
+- **حریم خصوصی سخت‌گیرانه (`STRICT_PRIVACY`):** تفکیک ۴ لایه داده (عمومی اجماعی، خصوصی بازیکن، پیش‌نویس محلی ۴ مرحله‌ای برای «اسم فامیل»، و محرمانه بازی مبتنی بر خط‌لوله `HPKE` + تعهد `SHA-256` در `HiddenStateDistribution.kt` و `CardDeckHpkeEngine`).
+- **امنیت محلی (فازهای ۵ و ۹؛ `docs/SECURITY.md`):** کلید هویت و جفت‌کلید HPKE دستگاه در `AndroidKeyStore` (`ECDSA P-256` سخت‌افزاری، `Ed25519` و `HPKE_X25519` پیچیده‌شده با کلید اصلی AEAD)، دست‌دادن X25519 + HKDF-SHA256 + SAS، کانال E2E `AES-256-GCM` (`JBS1`) و بسته‌بندی `HPKE` (`Google Tink 1.16.0` / `JBH1` و `JBCD`).
+- **انتقال آفلاین، چندبازی و کاتالوگ کامل ۹ بازی (فازهای ۷A تا ۱۵):** شبکه واقعی آفلاین، اتصال تولیدی `JamBaziSessionManager`، تغییر بازی درون همان اتاق و هر ۹ بازی کامل با گیم‌پلی زنده فارسی RTL («اسم فامیل»، «نقطه و خط»، «جاسوس»، «کدنیمز»، «اونو» با ۵ حالت، «هفت خبیث»، «چهاربرگ / پاسور»، «خفاشی» و «یوگی») آماده و به‌طور کامل آزمایش شده‌اند.
+
+### ۳.۴ به‌روزرسانی معماری فعلی (کاتالوگ ۱۲ بازی، مافیا بدون راوی، کیت بصری، Pass-and-Play و سخت‌سازی انتشار — فازهای ۲۵ تا ۳۲)
+- **رجیستری فعلی (`DefaultGameRegistry.create()`):** علاوه بر ۹ بازی پیشین، بازی‌های **«حکم» (`hokm`)**، **«منچ» (`mensch`)** و **«مافیا بدون راوی» (`mafia` — فاز ۲۵)** ثبت شده‌اند (مجموع **۱۲ بازی**). **۶ بازی** (`حکم`، `منچ`، `چهاربرگ`، `هفت خبیث`، `اونو` و `نقطه و خط`) دارای هوش مصنوعی آفلاین (تک‌نفره/ربات لابی با ۳ سطح دشواری قطعی) و **۶ بازی** دیگر صرفاً چندنفره انسانی هستند.
+- **مافیا بدون راوی (`com.example.game.mafia.*`, `session/games/lifecycle/MafiaLifecycleDriver.kt`, `ui/mafia/*`):**
+  - پشتیبانی از `۵..۱۲` بازیکن با نقش‌های مهروموم‌شده با **HPKE (RFC 9180)**، اقدامات شبانه هم‌اندازه مهروموم‌شده (جلوگیری از نشت طول/نوع عمل در شبکه یا لاگ Raft)، گزارش‌های محرمانه کارآگاه و گذر خودکار مراحل راوی.
+  - متصل به `SyncedTimerKeys.MAFIA_PHASE` در `SessionTimerCoordinator` و ۷ اکشن اختصاصی در `SessionGateway` / `SessionGameCommandHandler`.
+- **انتخابگر تک‌نفره (`SoloAiGamePickerDialog`) و دشواری قطعی ربات‌ها (فاز ۳۱):** هر ۶ بازی ربات‌دار از `BotDifficulty` (`EASY`/`MEDIUM`/`HARD`) بذرپذیر از وضعیت دست/نوبت پشتیبانی می‌کنند و تنظیمات `botDifficulty`، `tableThemeOverride`، `cardBackTheme` و `largeCardMode` از طریق `AppPreferences` و `InGameQuickSettingsSheet` به‌صورت زنده اعمال می‌شوند.
+- **تفکیک ماژولار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۹۰۰ خط به‌عنوان نمای Actor/Transport/Governance):**
+  - `session/snapshot/SessionSnapshotBuilder.kt`: ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`.
+  - `session/social/SessionSocialManager.kt`: مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL.
+  - `session/games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، دشواری زنده ربات (`currentBotDifficulty`)، کول‌داون ایموت و حذف FIFO کلیدهای تکراری با سقف ۱۲۸.
+  - `session/games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری فرمان‌های ۱۲ بازی (شامل ۷ فرمان مافیا).
+  - `session/runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده (از جمله `SyncedTimerKeys.MAFIA_PHASE`) و انقضای تایمرهای منطقی در رهبر.
+  - `session/games/lifecycle/CardGameBotPacing.kt` و **۹ درایور چرخه حیات بازی** (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`, `Mafia`).
+  - سخت‌سازی `shutdown()` / `onActor()`، سقف FIFO ۲۵۶ برای `seenSocialEventIds` و مدیریت ایمن `CancellationException` در `leaveRoomGracefully()`.
+- **تجربه تک‌گوشی آفلاین (`com.example.ui.passandplay.*` — فاز ۲۹):** `PassAndPlaySessionController` بدون وابستگی شبکه یا نخ اضافه، ۶ ماشین وضعیت واقعی (`mensch`, `dots_and_boxes`, `mafia`, `spy`, `khafashi`, `yogi`) و صفحات Compose را با سپر حفظ حریم خصوصی (`PassDeviceHandoffOverlay`) و کلیدهای HPKE موقت درون‌حافظه‌ای اجرا می‌کند و در `clearState()` / `clearSession()` کلیدها و کش‌های نقش را پاک می‌کند (`clearSecrets()`).
+- **QR دعوت آفلاین (فاز ۲۸):** پیاده‌سازی خالص Kotlin بدون وابستگی خارجی از ISO/IEC 18004 (نسخه‌های ۱ تا ۱۰، سطح EC-M) در `RoomInviteQrCode` درون `RoomLobbyScreen`.
+- **کیت بصری مشترک و بازطراحی `Compose Canvas` (فازهای ۲۶، ۲۷ و ۳۰):**
+  - `GameTableVisuals.kt`: ارائه `GameTableAtmosphere`، `GameAtmosphericBackdrop`، `GameAtmosphereOverlay`، `GamePhaseTimerPill`، `CompactGamePhaseTimerPill`، `GameMomentBanner`، `HoldToRevealSecretCard`، `MatchVictoryHeader`، `Modifier.playableCardLift` و `LocalJamBaziTableVisualPrefs` (با حفظ `VICTORY_GOLD` در نتایج).
+  - نگهداشت کارت پایانی بازی‌های کارتی (`rememberPostMatchResultsHold` / `PostMatchFinalCardHoldOverlay`)، رفع مختصات RTL منچ و وسط‌چین LTR حکم (فاز ۲۷).
+  - بازطراحی برداری `Compose Canvas` برای اونو، منچ، اسم فامیل، کدنیمز، یوگی و خفاشی بدون افزودن هیچ `rememberInfiniteTransition`.
+- **سخت‌سازی انتشار (فاز ۳۲):** تکمیل قواعد R8/ProGuard در `app/proguard-rules.pro` (Tink shaded protobuf، `JamBaziDatabase`، `RoomRaftStorage`، `enum values()/valueOf()` در پکیج‌های اصلی)، پاک‌سازی ایمن هشدارهای Lint (`AndroidKeyStoreIdentityStore` و `AndroidManifest.xml`).
+- وضعیت جامع و شکاف‌های باقی‌مانده در `docs/PROJECT_STATUS.md` نگهداری می‌شود.

@@ -165,6 +165,36 @@ class HandshakeSasAndIdentityTest {
         assertFalse(eph1.contentEquals(eph2))
         assertNotEquals(sas1, sas2)
         assertFalse(ct1.contentEquals(ct2))
+
+        // Even with identical RoomId and SessionId, two fresh handshakes derive distinct session keys
+        val sharedSid = SessionId("sess-same-id")
+        val hs1Init = HandshakeSession(HandshakeRole.INITIATOR, roomId, sharedSid, alice, aliceTrust, clock, random)
+        val hs1Resp = HandshakeSession(HandshakeRole.RESPONDER, roomId, sharedSid, bob, bobTrust, clock, random)
+        val ch1 = (hs1Init.createClientHello() as HandshakeStepResult.Success).value
+        val sh1 = (hs1Resp.handleClientHello(ch1) as HandshakeStepResult.Success).value
+        val cf1 = (hs1Init.handleServerHello(sh1) as HandshakeStepResult.Success).value
+        hs1Resp.handleClientFinish(cf1)
+        val initChan1 = (hs1Init.confirmSasMatch() as HandshakeStepResult.Success).value
+        val respChan1 = (hs1Resp.confirmSasMatch() as HandshakeStepResult.Success).value
+
+        val hs2Init = HandshakeSession(HandshakeRole.INITIATOR, roomId, sharedSid, alice, aliceTrust, clock, random)
+        val hs2Resp = HandshakeSession(HandshakeRole.RESPONDER, roomId, sharedSid, bob, bobTrust, clock, random)
+        val ch2 = (hs2Init.createClientHello() as HandshakeStepResult.Success).value
+        val sh2 = (hs2Resp.handleClientHello(ch2) as HandshakeStepResult.Success).value
+        val cf2 = (hs2Init.handleServerHello(sh2) as HandshakeStepResult.Success).value
+        hs2Resp.handleClientFinish(cf2)
+        val initChan2 = (hs2Init.confirmSasMatch() as HandshakeStepResult.Success).value
+        val respChan2 = (hs2Resp.confirmSasMatch() as HandshakeStepResult.Success).value
+
+        val frameFromSession1 = (initChan1.seal("secret-session-1".toByteArray()) as FrameSealResult.Sealed).frameBytes
+        // Session 2 responder has matching RoomId/SessionId/PeerIds, so rejection MUST happen at AEAD tag verification
+        val crossOpen = respChan2.open(frameFromSession1) as FrameOpenResult.Rejected
+        assertEquals(SecurityRejectionReason.AUTHENTICATION_TAG_FAILED, crossOpen.reason)
+
+        initChan1.closeAndZeroize()
+        respChan1.closeAndZeroize()
+        initChan2.closeAndZeroize()
+        respChan2.closeAndZeroize()
     }
 
     @Test
@@ -225,6 +255,61 @@ class HandshakeSasAndIdentityTest {
         aliceMitm.rejectSasMismatch()
         assertEquals(HandshakePhase.REJECTED, aliceMitm.phase)
         assertTrue(aliceMitm.isEphemeralPrivateKeyZeroized())
+
+        // Case 3: Initiator ClientFinish signature tampering / impersonation -> responder rejects with INVALID_SIGNATURE
+        val aliceTrust3 = InMemoryPeerTrustStore()
+        val bobTrust3 = InMemoryPeerTrustStore()
+        val hsInit3 = HandshakeSession(HandshakeRole.INITIATOR, roomId, SessionId("sess-cf-tamper"), alice, aliceTrust3, clock, random)
+        val hsResp3 = HandshakeSession(HandshakeRole.RESPONDER, roomId, SessionId("sess-cf-tamper"), bob, bobTrust3, clock, random)
+        val ch3 = (hsInit3.createClientHello() as HandshakeStepResult.Success).value
+        val sh3 = (hsResp3.handleClientHello(ch3) as HandshakeStepResult.Success).value
+        val cf3 = (hsInit3.handleServerHello(sh3) as HandshakeStepResult.Success).value
+        val tamperedSig = cf3.initiatorSignature.copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() }
+        val cfTampered = HandshakeMessage.ClientFinish(
+            protocolVersion = cf3.protocolVersion,
+            roomId = cf3.roomId,
+            sessionId = cf3.sessionId,
+            initiatorSignature = tamperedSig
+        )
+        val cfRejected = hsResp3.handleClientFinish(cfTampered) as HandshakeStepResult.Rejected
+        assertEquals(SecurityRejectionReason.INVALID_SIGNATURE, cfRejected.reason)
+        assertEquals(HandshakePhase.FAILED, hsResp3.phase)
+        assertTrue(hsResp3.isEphemeralPrivateKeyZeroized())
+
+        // Case 4: Mallory impersonates Bob in ServerHello (Bob's PeerPublicIdentity signed by Mallory's private key)
+        val hsInit4 = HandshakeSession(HandshakeRole.INITIATOR, roomId, SessionId("sess-impersonate"), alice, InMemoryPeerTrustStore(), clock, random)
+        assertTrue(hsInit4.createClientHello() is HandshakeStepResult.Success)
+        val fakeEphPub = X25519.publicFromPrivate(X25519.generatePrivateKey())
+        val fakeNonce = random.nextBytes(SecurityConstants.HANDSHAKE_NONCE_SIZE_BYTES)
+        val impersonatedSh = HandshakeMessage.ServerHello(
+            protocolVersion = SecurityConstants.PROTOCOL_VERSION,
+            roomId = roomId,
+            sessionId = SessionId("sess-impersonate"),
+            responderIdentity = bob.publicIdentity,
+            responderEphemeralPublicKey = fakeEphPub,
+            responderNonce = fakeNonce,
+            responderSignature = mallory.sign("forged-transcript".toByteArray())
+        )
+        val impRejected = hsInit4.handleServerHello(impersonatedSh) as HandshakeStepResult.Rejected
+        assertEquals(SecurityRejectionReason.INVALID_SIGNATURE, impRejected.reason)
+        assertEquals(HandshakePhase.FAILED, hsInit4.phase)
+
+        // Case 5: Reconnecting with a peer previously marked REJECTED fails closed with PEER_REJECTED
+        val aliceRejectTrust = InMemoryPeerTrustStore()
+        val hsRejInit = HandshakeSession(HandshakeRole.INITIATOR, roomId, SessionId("sess-rej-1"), alice, aliceRejectTrust, clock, random)
+        val hsRejResp = HandshakeSession(HandshakeRole.RESPONDER, roomId, SessionId("sess-rej-1"), mallory, InMemoryPeerTrustStore(), clock, random)
+        val chRej = (hsRejInit.createClientHello() as HandshakeStepResult.Success).value
+        val shRej = (hsRejResp.handleClientHello(chRej) as HandshakeStepResult.Success).value
+        assertTrue(hsRejInit.handleServerHello(shRej) is HandshakeStepResult.Success)
+        hsRejInit.rejectSasMismatch()
+        assertEquals(PeerVerificationStatus.REJECTED, aliceRejectTrust.getRecord(mallory.publicIdentity.peerId)?.status)
+
+        val hsRetryInit = HandshakeSession(HandshakeRole.INITIATOR, roomId, SessionId("sess-rej-2"), alice, aliceRejectTrust, clock, random)
+        val hsRetryResp = HandshakeSession(HandshakeRole.RESPONDER, roomId, SessionId("sess-rej-2"), mallory, InMemoryPeerTrustStore(), clock, random)
+        val chRetry = (hsRetryInit.createClientHello() as HandshakeStepResult.Success).value
+        val shRetry = (hsRetryResp.handleClientHello(chRetry) as HandshakeStepResult.Success).value
+        val retryRejected = hsRetryInit.handleServerHello(shRetry) as HandshakeStepResult.Rejected
+        assertEquals(SecurityRejectionReason.PEER_REJECTED, retryRejected.reason)
     }
 
     @Test
@@ -254,8 +339,6 @@ class HandshakeSasAndIdentityTest {
         hs1Resp.handleClientFinish(cf1)
         val chAlice = (hs1Init.confirmSasMatch() as HandshakeStepResult.Success).value
         val chBob = (hs1Resp.confirmSasMatch() as HandshakeStepResult.Success).value
-        chAlice.closeAndZeroize()
-        chBob.closeAndZeroize()
 
         assertTrue(aliceTrust.isVerifiedForIdentity(bobOriginal.publicIdentity))
 
@@ -276,6 +359,19 @@ class HandshakeSasAndIdentityTest {
         assertEquals(SecurityRejectionReason.PEER_KEY_MISMATCH, (rejected as HandshakeStepResult.Rejected).reason)
         assertEquals(PeerVerificationStatus.KEY_MISMATCH, aliceTrust.getRecord(bobOriginal.publicIdentity.peerId)?.status)
         assertEquals(PeerVerificationStatus.KEY_MISMATCH, aliceTrust.getRecord(bobImpostor.publicIdentity.peerId)?.status)
+
+        // Existing open channel for bobOriginal MUST immediately fail closed on seal & open after KEY_MISMATCH
+        val bobFrame = (chBob.seal("late-packet".toByteArray()) as FrameSealResult.Sealed).frameBytes
+        assertEquals(
+            SecurityRejectionReason.PEER_KEY_MISMATCH,
+            (chAlice.seal("blocked".toByteArray()) as FrameSealResult.Rejected).reason
+        )
+        assertEquals(
+            SecurityRejectionReason.PEER_KEY_MISMATCH,
+            (chAlice.open(bobFrame) as FrameOpenResult.Rejected).reason
+        )
+        chAlice.closeAndZeroize()
+        chBob.closeAndZeroize()
 
         // Admission gate MUST deny both the compromised original and the impostor
         val gate = PeerAdmissionSecurityGate(aliceTrust)
@@ -396,6 +492,28 @@ class HandshakeSasAndIdentityTest {
         // Tampered ciphertext fails
         val tampered = sealed.copyOf().also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0x5A).toByte() }
         assertTrue(recipientKp.open(tampered, roomA, "PRIVATE_ROLE_CARD", recipientPeer).isFailure)
+
+        // Distinct ephemeral encapsulation per seal call (identical plaintext -> distinct HPKE ciphertexts)
+        val sealedAgain = PrivatePayloadSealer.sealForRecipient(
+            recipientPublicKeysetBytes = publicBytes,
+            plaintext = secretRole,
+            roomId = roomA,
+            purpose = "PRIVATE_ROLE_CARD",
+            recipientPeerId = recipientPeer
+        ).getOrThrow()
+        assertFalse(sealed.contentEquals(sealedAgain))
+        assertArrayEquals(secretRole, recipientKp.open(sealedAgain, roomA, "PRIVATE_ROLE_CARD", recipientPeer).getOrThrow())
+
+        // Malformed public keyset bytes fail cleanly via Result.failure
+        assertTrue(
+            PrivatePayloadSealer.sealForRecipient(
+                recipientPublicKeysetBytes = byteArrayOf(1, 2, 3, 4),
+                plaintext = secretRole,
+                roomId = roomA,
+                purpose = "PRIVATE_ROLE_CARD",
+                recipientPeerId = recipientPeer
+            ).isFailure
+        )
     }
 
     @Test

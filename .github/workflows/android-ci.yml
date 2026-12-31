@@ -1,0 +1,195 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main, "feat/**", "chore/**" ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Robolectric runtime artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository/org/robolectric
+            ~/.robolectric
+          key: robolectric-${{ runner.os }}-sdk36-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-sdk36-
+            robolectric-${{ runner.os }}-
+
+      - name: Ensure gradlew is executable
+        run: chmod +x ./gradlew
+
+      - name: Ensure temporary debug keystore exists
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run unit tests, assemble debug APK, and run Android Lint
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+        run: |
+          set -o pipefail
+          # Retry transient Maven Central HTTP 429 during Robolectric artifact download
+          # and limit workers so parallel forks do not hammer Maven Central simultaneously.
+          attempt=1
+          max_attempts=3
+          while true; do
+            if ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --max-workers=2 --console=plain 2>&1 | tee ci-gradle.log; then
+              break
+            fi
+            if grep -qE "HTTP.*429|Too Many Requests" ci-gradle.log && [ "${attempt}" -lt "${max_attempts}" ]; then
+              wait_sec=$((attempt * 20))
+              echo "::warning::Transient HTTP 429 while fetching Robolectric artifacts (attempt ${attempt}/${max_attempts}). Retrying in ${wait_sec}s..."
+              sleep "${wait_sec}"
+              attempt=$((attempt + 1))
+            else
+              exit 1
+            fi
+          done
+
+      - name: Verify unsigned release build (R8 minify, shrink, lintVital)
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+        run: |
+          set -o pipefail
+          # Succeeds safely without release keystore secrets because app/build.gradle.kts
+          # attaches signingConfigs.release only when keystore credentials are provided.
+          ./gradlew :app:assembleRelease :app:lintVitalRelease --console=plain 2>&1 | tee -a ci-gradle.log
+
+      - name: Build signed release APK/AAB (when signing secrets are configured)
+        id: signed_release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          # app/build.gradle.kts signingConfigs.release reads KEYSTORE_PATH, STORE_PASSWORD,
+          # KEY_PASSWORD, and expects keyAlias = "upload" inside the keystore.
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            export KEYSTORE_PATH="${RUNNER_TEMP}/release-upload-key.jks"
+            trap 'rm -f "${KEYSTORE_PATH}"' EXIT
+            umask 077
+            printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+            echo "Release signing secrets detected; building signed APK and AAB."
+            ./gradlew :app:assembleRelease :app:bundleRelease --console=plain 2>&1 | tee -a ci-gradle.log
+            echo "signed_release_built=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::notice::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not configured; skipped signed assembleRelease/bundleRelease. Unsigned release compile/dex/lintVital verification already ran."
+            echo "signed_release_built=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Print failing build and unit test details
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, xml.etree.ElementTree as ET
+
+          workspace = os.getcwd().rstrip("/") + "/"
+          emitted = 0
+
+          if os.path.exists("ci-gradle.log"):
+              with open("ci-gradle.log", "r", encoding="utf-8", errors="replace") as f:
+                  for raw in f:
+                      line = raw.rstrip("\r\n")
+                      m = re.match(r"^e:\s+(?:file://)?(/[^:]+):(\d+):(\d+)\s*(.*)$", line)
+                      if m:
+                          fpath, ln, col, msg = m.groups()
+                          rel = fpath.replace(workspace, "")
+                          if rel.startswith("/") and "/app/" in rel:
+                              rel = "app/" + rel.split("/app/", 1)[1]
+                          print(line)
+                          if emitted < 40:
+                              print(f"::error file={rel},line={ln},col={col}::{msg}")
+                              emitted += 1
+                      elif line.startswith("e: ") or line.startswith("> Task ") and "FAILED" in line:
+                          print(line)
+                          if emitted < 40:
+                              print(f"::error::{line}")
+                              emitted += 1
+
+          for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
+              root = ET.parse(path).getroot()
+              for tc in root.findall("testcase"):
+                  for tag in ("failure", "error"):
+                      node = tc.find(tag)
+                      if node is not None:
+                          cls = tc.attrib.get("classname", "")
+                          name = tc.attrib.get("name", "")
+                          msg = node.attrib.get("message", "")
+                          print(f"=== {cls} > {name} ===")
+                          print(msg)
+                          if node.text:
+                              print(node.text.strip())
+                          if emitted < 40:
+                              first_line = (msg or (node.text or "").strip()).splitlines()[0] if (msg or node.text) else "Test failed"
+                              print(f"::error::{cls} > {name}: {first_line}")
+                              emitted += 1
+          PY
+
+      - name: Upload unit test reports (XML and HTML)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jambazi-unit-test-report
+          if-no-files-found: warn
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jambazi-lint-report-debug
+          if-no-files-found: warn
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jambazi-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload signed release APK and AAB artifacts
+        if: steps.signed_release.outputs.signed_release_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jambazi-release-signed
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab

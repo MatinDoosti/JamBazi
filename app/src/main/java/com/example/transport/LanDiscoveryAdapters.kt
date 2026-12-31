@@ -1,0 +1,850 @@
+package com.example.transport
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.RequiresApi
+import com.example.governance.RoomId
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+
+/**
+ * کدگذار/رمزگشای باینری صریح و Big-Endian برای فانوس کشف محلی اتاق روی UDP LAN (`JBD1`).
+ *
+ * قالب روی سیم:
+ * `[4B MAGIC='JBD1'][2B protocolVersion][2B tcpPort][4B roomIdLen][roomId UTF-8][4B nameLen][name UTF-8]`
+ *
+ * **قاعده امنیتی:** این بسته صرفاً فراداده عمومی کشف محلی است و هیچ کلید، بذر یا داده حساسی حمل نمی‌کند.
+ */
+object LanDiscoveryPacketCodec {
+    private const val MAGIC: Int = 0x4A424431 // "JBD1"
+    private const val MAX_PACKET_BYTES: Int = 512
+    private const val MAX_ROOM_ID_BYTES: Int = 128
+    private const val MAX_NAME_BYTES: Int = 160
+
+    fun encode(advertisement: RoomAdvertisement): ByteArray {
+        val roomBytes = advertisement.roomId.value.toByteArray(Charsets.UTF_8)
+        val nameBytes = advertisement.roomDisplayName.toByteArray(Charsets.UTF_8)
+        require(roomBytes.size in 1..MAX_ROOM_ID_BYTES) { "roomId UTF-8 size out of range" }
+        require(nameBytes.size in 1..MAX_NAME_BYTES) { "roomDisplayName UTF-8 size out of range" }
+        require(advertisement.port in 1..65_535) { "Advertised TCP port must be in 1..65535" }
+
+        val baos = ByteArrayOutputStream(16 + roomBytes.size + nameBytes.size)
+        DataOutputStream(baos).use { out ->
+            out.writeInt(MAGIC)
+            out.writeShort(advertisement.protocolVersion)
+            out.writeShort(advertisement.port)
+            out.writeInt(roomBytes.size)
+            out.write(roomBytes)
+            out.writeInt(nameBytes.size)
+            out.write(nameBytes)
+        }
+        return baos.toByteArray()
+    }
+
+    fun decode(bytes: ByteArray, length: Int = bytes.size): Result<RoomAdvertisement> = runCatching {
+        require(length in 16..MAX_PACKET_BYTES && length <= bytes.size) {
+            "Invalid UDP beacon length: $length"
+        }
+        val bais = ByteArrayInputStream(bytes, 0, length)
+        val input = DataInputStream(bais)
+        val magic = input.readInt()
+        require(magic == MAGIC) { "Invalid UDP beacon magic: 0x${magic.toString(16)}" }
+        val protocolVersion = input.readUnsignedShort()
+        require(protocolVersion >= 1) { "Invalid beacon protocolVersion: $protocolVersion" }
+        val tcpPort = input.readUnsignedShort()
+        require(tcpPort in 1..65_535) { "Invalid beacon TCP port: $tcpPort" }
+
+        val roomLen = input.readInt()
+        require(roomLen in 1..MAX_ROOM_ID_BYTES && roomLen <= bais.available()) { "Invalid roomId length: $roomLen" }
+        val roomBytes = ByteArray(roomLen)
+        readFullyOrThrow(input, roomBytes)
+
+        require(bais.available() >= 4) { "Truncated UDP discovery beacon" }
+        val nameLen = input.readInt()
+        require(nameLen in 1..MAX_NAME_BYTES && nameLen <= bais.available()) { "Invalid roomDisplayName length: $nameLen" }
+        val nameBytes = ByteArray(nameLen)
+        readFullyOrThrow(input, nameBytes)
+
+        require(bais.available() == 0) { "Unexpected trailing bytes in UDP beacon" }
+
+        RoomAdvertisement(
+            roomId = RoomId(decodeStrictUtf8(roomBytes)),
+            roomDisplayName = decodeStrictUtf8(nameBytes),
+            port = tcpPort,
+            protocolVersion = protocolVersion
+        )
+    }
+
+    private fun decodeStrictUtf8(bytes: ByteArray): String = try {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
+    } catch (e: CharacterCodingException) {
+        throw IllegalArgumentException("Invalid UTF-8 in UDP discovery beacon", e)
+    }
+
+    private fun readFullyOrThrow(input: DataInputStream, dest: ByteArray) {
+        try {
+            input.readFully(dest)
+        } catch (e: EOFException) {
+            throw IllegalArgumentException("Truncated UDP discovery beacon", e)
+        }
+    }
+}
+
+internal class WifiMulticastLockGuard(
+    context: Context?,
+    private val lockTag: String
+) {
+    private val wifiManager: WifiManager? = context?.applicationContext?.let { appCtx ->
+        runCatching { appCtx.getSystemService(Context.WIFI_SERVICE) as? WifiManager }.getOrNull()
+    }
+    private val monitor = Any()
+    private var lock: WifiManager.MulticastLock? = null
+    private val activeTokens = LinkedHashSet<String>()
+
+    fun acquire(token: String) {
+        synchronized(monitor) {
+            activeTokens += token
+            val manager = wifiManager ?: return
+            val targetLock = lock ?: runCatching {
+                manager.createMulticastLock(lockTag)?.apply { setReferenceCounted(false) }
+            }.getOrNull()?.also { lock = it } ?: return
+            if (!targetLock.isHeld) {
+                try {
+                    targetLock.acquire()
+                } catch (_: SecurityException) {
+                    // Safe fallback when multicast permission/service is restricted
+                } catch (_: RuntimeException) {
+                    // Safe fallback on OEM/Robolectric WifiManager shadows
+                }
+            }
+        }
+    }
+
+    fun release(token: String) {
+        synchronized(monitor) {
+            activeTokens.remove(token)
+            if (activeTokens.isEmpty()) {
+                releaseLockIfHeld()
+            }
+        }
+    }
+
+    fun releaseAll() {
+        synchronized(monitor) {
+            activeTokens.clear()
+            releaseLockIfHeld()
+        }
+    }
+
+    internal fun isHeld(): Boolean = synchronized(monitor) {
+        runCatching { lock?.isHeld == true }.getOrDefault(false)
+    }
+
+    private fun releaseLockIfHeld() {
+        val targetLock = lock ?: return
+        try {
+            if (targetLock.isHeld) {
+                targetLock.release()
+            }
+        } catch (_: SecurityException) {
+            // Safe cleanup
+        } catch (_: RuntimeException) {
+            // Safe cleanup
+        }
+    }
+}
+
+/**
+ * کشف محلی با UDP Broadcast Beacon روی Wi-Fi LAN و هات‌اسپات موبایل (پشتیبان NSD).
+ * به‌صورت پیش‌فرض روی پورت `45991` کار می‌کند اما برای آزمون‌های loopback قابل پیکربندی است.
+ */
+class UdpLanDiscoveryBeacon(
+    private val discoveryPort: Int = DEFAULT_UDP_DISCOVERY_PORT,
+    private val broadcastHost: String = "255.255.255.255",
+    private val advertiseIntervalMs: Long = 1_500L,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    context: Context? = null
+) : LanRoomDiscoveryBackend {
+
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val shutdownFlag = AtomicBoolean(false)
+    private val multicastLock = WifiMulticastLockGuard(context, "JamBazi-UDP-Multicast")
+
+    @Volatile
+    private var advertiseJob: Job? = null
+
+    @Volatile
+    private var listenJob: Job? = null
+
+    @Volatile
+    private var listenSocket: DatagramSocket? = null
+
+    internal fun isMulticastLockHeldForTesting(): Boolean = multicastLock.isHeld()
+
+    private val tokenSeq = AtomicLong(0L)
+    @Volatile
+    private var activeAdvertiseToken: String? = null
+    @Volatile
+    private var activeDiscoveryToken: String? = null
+
+    override suspend fun advertiseRoom(advertisement: RoomAdvertisement, boundHost: String): Result<Unit> {
+        if (shutdownFlag.get()) {
+            return Result.failure(IllegalStateException("UdpLanDiscoveryBeacon is shut down"))
+        }
+        stopAdvertising()
+        val packetBytes = runCatching { LanDiscoveryPacketCodec.encode(advertisement) }
+            .getOrElse { return Result.failure(it) }
+
+        val token = "advertise-${tokenSeq.incrementAndGet()}"
+        activeAdvertiseToken = token
+        multicastLock.acquire(token)
+        advertiseJob = scope.launch {
+            var socket: DatagramSocket? = null
+            try {
+                val targetAddrs = resolveBroadcastTargets(broadcastHost)
+                if (targetAddrs.isEmpty()) return@launch
+                socket = DatagramSocket().apply { broadcast = true }
+                while (isActive && !shutdownFlag.get()) {
+                    for (targetAddr in targetAddrs) {
+                        val datagram = DatagramPacket(packetBytes, packetBytes.size, targetAddr, discoveryPort)
+                        runCatching { socket.send(datagram) }
+                    }
+                    delay(advertiseIntervalMs)
+                }
+            } catch (_: Exception) {
+                // اگر شبکه محلی broadcast را مسدود کند، کاربر از NSD یا کد پیوستن استفاده می‌کند.
+            } finally {
+                runCatching { socket?.close() }
+                multicastLock.release(token)
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    private fun resolveBroadcastTargets(primaryHost: String): List<InetAddress> {
+        val targets = LinkedHashSet<InetAddress>()
+        runCatching { InetAddress.getByName(primaryHost) }.getOrNull()?.let { targets += it }
+        if (primaryHost == "255.255.255.255") {
+            runCatching {
+                val ifaces = java.net.NetworkInterface.getNetworkInterfaces()
+                while (ifaces != null && ifaces.hasMoreElements()) {
+                    val iface = ifaces.nextElement()
+                    if (!iface.isUp || iface.isLoopback) continue
+                    for (ia in iface.interfaceAddresses) {
+                        val bcast = ia.broadcast ?: continue
+                        if (bcast is java.net.Inet4Address) {
+                            targets += bcast
+                        }
+                    }
+                }
+            }
+        }
+        return targets.toList()
+    }
+
+    override suspend fun stopAdvertising() {
+        advertiseJob?.cancel()
+        advertiseJob = null
+        activeAdvertiseToken?.let { token ->
+            activeAdvertiseToken = null
+            multicastLock.release(token)
+        }
+    }
+
+    override suspend fun startDiscovery(onEvent: suspend (TransportEvent) -> Unit): Result<Unit> {
+        if (shutdownFlag.get()) {
+            return Result.failure(IllegalStateException("UdpLanDiscoveryBeacon is shut down"))
+        }
+        stopDiscovery()
+        val token = "discovery-${tokenSeq.incrementAndGet()}"
+        activeDiscoveryToken = token
+        return withContext(ioDispatcher) {
+            runCatching {
+                val socket = DatagramSocket(null).apply {
+                    reuseAddress = true
+                    broadcast = true
+                    soTimeout = 1_000
+                    bind(InetSocketAddress(discoveryPort))
+                }
+                listenSocket = socket
+                multicastLock.acquire(token)
+                listenJob = scope.launch {
+                    val buf = ByteArray(1_024)
+                    val lastSeenByRoom = ConcurrentHashMap<RoomId, Long>()
+                    try {
+                        while (isActive && !socket.isClosed && !shutdownFlag.get()) {
+                            val packet = DatagramPacket(buf, buf.size)
+                            try {
+                                socket.receive(packet)
+                                val decoded = LanDiscoveryPacketCodec.decode(packet.data, packet.length).getOrNull()
+                                    ?: continue
+                                val senderHost = packet.address?.hostAddress ?: continue
+                                val seenAt = nowMs()
+                                lastSeenByRoom[decoded.roomId] = seenAt
+                                onEvent(
+                                    TransportEvent.RoomDiscovered(
+                                        DiscoveredRoom(
+                                            roomId = decoded.roomId,
+                                            roomDisplayName = decoded.roomDisplayName,
+                                            endpointAddress = PeerEndpointAddress.TcpAddress(
+                                                host = senderHost,
+                                                port = decoded.port
+                                            ),
+                                            protocolVersion = decoded.protocolVersion,
+                                            discoveredAtMs = seenAt
+                                        )
+                                    )
+                                )
+                            } catch (_: SocketTimeoutException) {
+                                // Prune stale beacons and emit RoomLost after TTL expiry.
+                                val cutoff = nowMs() - ROOM_TTL_MS
+                                val expired = lastSeenByRoom.entries.filter { it.value <= cutoff }.map { it.key }
+                                for (rid in expired) {
+                                    if (lastSeenByRoom.remove(rid) != null) {
+                                        onEvent(TransportEvent.RoomLost(rid))
+                                    }
+                                }
+                            } catch (_: Exception) {
+                                if (socket.isClosed || shutdownFlag.get()) break
+                            }
+                        }
+                    } finally {
+                        lastSeenByRoom.clear()
+                        multicastLock.release(token)
+                    }
+                }
+            }.onFailure {
+                if (activeDiscoveryToken == token) activeDiscoveryToken = null
+                multicastLock.release(token)
+            }
+        }
+    }
+
+    override suspend fun stopDiscovery() {
+        listenJob?.cancel()
+        listenJob = null
+        val sock = listenSocket
+        listenSocket = null
+        try {
+            withContext(ioDispatcher) {
+                runCatching { sock?.close() }
+            }
+        } finally {
+            activeDiscoveryToken?.let { token ->
+                activeDiscoveryToken = null
+                multicastLock.release(token)
+            }
+        }
+    }
+
+    override suspend fun shutdown() {
+        if (!shutdownFlag.compareAndSet(false, true)) {
+            multicastLock.releaseAll()
+            return
+        }
+        try {
+            stopAdvertising()
+            stopDiscovery()
+            scope.cancel()
+        } finally {
+            multicastLock.releaseAll()
+        }
+    }
+
+    companion object {
+        const val DEFAULT_UDP_DISCOVERY_PORT: Int = 45_991
+        const val ROOM_TTL_MS: Long = 8_000L
+        private const val TOKEN_ADVERTISE: String = "advertise"
+        private const val TOKEN_DISCOVERY: String = "discovery"
+    }
+}
+
+/**
+ * آداپتور کشف محلی Android NSD (mDNS / DNS-SD) با نوع سرویس `_jambazi._tcp.`.
+ * در دستگاه‌ها یا هات‌اسپات‌هایی که NSD در دسترس نباشد بدون کرش به‌صورت ایمن شکست می‌خورد.
+ */
+class AndroidNsdDiscoveryAdapter(
+    context: Context,
+    private val nowMs: () -> Long = { System.currentTimeMillis() }
+) : LanRoomDiscoveryBackend {
+
+    private val appContext = context.applicationContext
+    private val nsdManager: NsdManager? =
+        runCatching { appContext.getSystemService(Context.NSD_SERVICE) as? NsdManager }.getOrNull()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "JamBazi-NSD").apply { isDaemon = true }
+    }
+    private val multicastLock = WifiMulticastLockGuard(appContext, "JamBazi-NSD-Multicast")
+
+    @Volatile
+    private var registrationListener: NsdManager.RegistrationListener? = null
+
+    @Volatile
+    private var discoveryListener: NsdManager.DiscoveryListener? = null
+
+    private val serviceNameToRoomId = ConcurrentHashMap<String, RoomId>()
+    private val activeInfoCallbacks = java.util.concurrent.CopyOnWriteArraySet<Any>()
+    private val legacyResolveLock = Any()
+    private val legacyResolveQueue = ArrayDeque<Pair<NsdServiceInfo, suspend (TransportEvent) -> Unit>>()
+    @Volatile
+    private var legacyResolving: Boolean = false
+
+    internal fun isMulticastLockHeldForTesting(): Boolean = multicastLock.isHeld()
+
+    private val nsdTokenSeq = AtomicLong(0L)
+    @Volatile
+    private var activeNsdAdvertiseToken: String? = null
+    @Volatile
+    private var activeNsdDiscoveryToken: String? = null
+
+    override suspend fun advertiseRoom(advertisement: RoomAdvertisement, boundHost: String): Result<Unit> {
+        val manager = nsdManager
+            ?: return Result.failure(IllegalStateException("NsdManager unavailable on this device"))
+        stopAdvertising()
+        val token = "nsd-adv-${nsdTokenSeq.incrementAndGet()}"
+        activeNsdAdvertiseToken = token
+        multicastLock.acquire(token)
+        return runCatching {
+            val serviceInfo = NsdServiceInfo().apply {
+                serviceName = encodeServiceName(advertisement.roomId)
+                serviceType = SERVICE_TYPE
+                port = advertisement.port
+                setAttribute(ATTR_ROOM_ID, advertisement.roomId.value)
+                setAttribute(ATTR_ROOM_NAME, advertisement.roomDisplayName)
+                setAttribute(ATTR_PROTO_VERSION, advertisement.protocolVersion.toString())
+            }
+            val listener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(info: NsdServiceInfo) = Unit
+                override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
+                    if (activeNsdAdvertiseToken == token) activeNsdAdvertiseToken = null
+                    multicastLock.release(token)
+                }
+                override fun onServiceUnregistered(info: NsdServiceInfo) {
+                    if (activeNsdAdvertiseToken == token) activeNsdAdvertiseToken = null
+                    multicastLock.release(token)
+                }
+                override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+            }
+            registrationListener = listener
+            manager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
+        }.onFailure {
+            registrationListener = null
+            if (activeNsdAdvertiseToken == token) activeNsdAdvertiseToken = null
+            multicastLock.release(token)
+        }
+    }
+
+    override suspend fun stopAdvertising() {
+        val manager = nsdManager
+        val listener = registrationListener
+        registrationListener = null
+        try {
+            if (manager != null && listener != null) {
+                runCatching { manager.unregisterService(listener) }
+            }
+        } finally {
+            activeNsdAdvertiseToken?.let { token ->
+                activeNsdAdvertiseToken = null
+                multicastLock.release(token)
+            }
+        }
+    }
+
+    override suspend fun startDiscovery(onEvent: suspend (TransportEvent) -> Unit): Result<Unit> {
+        val manager = nsdManager
+            ?: return Result.failure(IllegalStateException("NsdManager unavailable on this device"))
+        stopDiscovery()
+        val token = "nsd-disc-${nsdTokenSeq.incrementAndGet()}"
+        activeNsdDiscoveryToken = token
+        multicastLock.acquire(token)
+        return runCatching {
+            val listener = object : NsdManager.DiscoveryListener {
+                override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                    if (activeNsdDiscoveryToken == token) activeNsdDiscoveryToken = null
+                    multicastLock.release(token)
+                }
+                override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+                override fun onDiscoveryStarted(serviceType: String) = Unit
+                override fun onDiscoveryStopped(serviceType: String) {
+                    if (activeNsdDiscoveryToken == token) activeNsdDiscoveryToken = null
+                    multicastLock.release(token)
+                }
+
+                override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                    if (!serviceInfo.serviceType.contains("jambazi", ignoreCase = true)) return
+                    resolveDiscoveredService(manager, serviceInfo, onEvent)
+                }
+
+                override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                    val roomId = serviceNameToRoomId.remove(serviceInfo.serviceName) ?: return
+                    scope.launch { onEvent(TransportEvent.RoomLost(roomId)) }
+                }
+            }
+            discoveryListener = listener
+            manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        }.onFailure {
+            discoveryListener = null
+            if (activeNsdDiscoveryToken == token) activeNsdDiscoveryToken = null
+            multicastLock.release(token)
+        }
+    }
+
+    private fun resolveDiscoveredService(
+        manager: NsdManager,
+        serviceInfo: NsdServiceInfo,
+        onEvent: suspend (TransportEvent) -> Unit
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                lateinit var callback: NsdManager.ServiceInfoCallback
+                callback = object : NsdManager.ServiceInfoCallback {
+                    override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                        activeInfoCallbacks.remove(callback)
+                    }
+                    override fun onServiceUpdated(resolved: NsdServiceInfo) {
+                        val host = resolved.hostAddresses.firstOrNull()?.hostAddress ?: return
+                        emitResolvedService(resolved, host, onEvent)
+                        activeInfoCallbacks.remove(callback)
+                        runCatching { manager.unregisterServiceInfoCallback(callback) }
+                    }
+                    override fun onServiceLost() {
+                        activeInfoCallbacks.remove(callback)
+                    }
+                    override fun onServiceInfoCallbackUnregistered() {
+                        activeInfoCallbacks.remove(callback)
+                    }
+                }
+                activeInfoCallbacks.add(callback)
+                manager.registerServiceInfoCallback(serviceInfo, executor, callback)
+            }
+        } else {
+            synchronized(legacyResolveLock) {
+                legacyResolveQueue.addLast(serviceInfo to onEvent)
+                if (!legacyResolving) {
+                    drainNextLegacyResolveLocked(manager)
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun drainNextLegacyResolveLocked(manager: NsdManager) {
+        val next = legacyResolveQueue.removeFirstOrNull()
+        if (next == null) {
+            legacyResolving = false
+            return
+        }
+        legacyResolving = true
+        val (serviceInfo, onEvent) = next
+        val started = runCatching {
+            manager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
+                override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+                    synchronized(legacyResolveLock) {
+                        drainNextLegacyResolveLocked(manager)
+                    }
+                }
+                override fun onServiceResolved(resolved: NsdServiceInfo) {
+                    val host = resolved.host?.hostAddress
+                    if (host != null) {
+                        emitResolvedService(resolved, host, onEvent)
+                    }
+                    synchronized(legacyResolveLock) {
+                        drainNextLegacyResolveLocked(manager)
+                    }
+                }
+            })
+        }.isSuccess
+        if (!started) {
+            drainNextLegacyResolveLocked(manager)
+        }
+    }
+
+    private fun emitResolvedService(
+        resolved: NsdServiceInfo,
+        host: String,
+        onEvent: suspend (TransportEvent) -> Unit
+    ) {
+        val port = resolved.port
+        if (port !in 1..65_535) return
+        val attrs = resolved.attributes
+        val roomIdStr = attrs[ATTR_ROOM_ID]?.toString(Charsets.UTF_8)
+            ?.takeIf { it.isNotBlank() }
+            ?: resolved.serviceName.removePrefix(SERVICE_NAME_PREFIX).ifBlank { return }
+        val roomName = attrs[ATTR_ROOM_NAME]?.toString(Charsets.UTF_8)
+            ?.takeIf { it.isNotBlank() }
+            ?: "اتاق جمع‌بازی"
+        val protoVer = attrs[ATTR_PROTO_VERSION]?.toString(Charsets.UTF_8)?.toIntOrNull() ?: 1
+        val roomId = RoomId(roomIdStr)
+        serviceNameToRoomId[resolved.serviceName] = roomId
+        scope.launch {
+            onEvent(
+                TransportEvent.RoomDiscovered(
+                    DiscoveredRoom(
+                        roomId = roomId,
+                        roomDisplayName = roomName,
+                        endpointAddress = PeerEndpointAddress.TcpAddress(host = host, port = port),
+                        protocolVersion = protoVer,
+                        discoveredAtMs = nowMs()
+                    )
+                )
+            )
+        }
+    }
+
+    override suspend fun stopDiscovery() {
+        val manager = nsdManager
+        val listener = discoveryListener
+        discoveryListener = null
+        synchronized(legacyResolveLock) {
+            legacyResolveQueue.clear()
+            legacyResolving = false
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && manager != null) {
+                val snapshot = activeInfoCallbacks.toList()
+                activeInfoCallbacks.clear()
+                for (cb in snapshot) {
+                    (cb as? NsdManager.ServiceInfoCallback)?.let {
+                        runCatching { manager.unregisterServiceInfoCallback(it) }
+                    }
+                }
+            }
+            if (manager != null && listener != null) {
+                runCatching { manager.stopServiceDiscovery(listener) }
+            }
+        } finally {
+            activeNsdDiscoveryToken?.let { token ->
+                activeNsdDiscoveryToken = null
+                multicastLock.release(token)
+            }
+        }
+    }
+
+    override suspend fun shutdown() {
+        try {
+            stopAdvertising()
+            stopDiscovery()
+            scope.cancel()
+            executor.shutdownNow()
+        } finally {
+            multicastLock.releaseAll()
+        }
+    }
+
+    private fun encodeServiceName(roomId: RoomId): String {
+        val maxSuffixBytes = (63 - SERVICE_NAME_PREFIX.toByteArray(Charsets.UTF_8).size).coerceAtLeast(1)
+        val out = StringBuilder(SERVICE_NAME_PREFIX)
+        var usedBytes = 0
+        for (cp in roomId.value.codePoints()) {
+            val ch = String(Character.toChars(cp))
+            val len = ch.toByteArray(Charsets.UTF_8).size
+            if (usedBytes + len > maxSuffixBytes) break
+            out.append(ch)
+            usedBytes += len
+        }
+        return out.toString()
+    }
+
+    companion object {
+        const val SERVICE_TYPE: String = "_jambazi._tcp."
+        private const val SERVICE_NAME_PREFIX: String = "JamBazi-"
+        private const val ATTR_ROOM_ID: String = "rid"
+        private const val ATTR_ROOM_NAME: String = "rname"
+        private const val ATTR_PROTO_VERSION: String = "pv"
+        private const val TOKEN_ADVERTISE: String = "advertise"
+        private const val TOKEN_DISCOVERY: String = "discovery"
+    }
+}
+
+/**
+ * ترکیب کشف دوگانه (NSD + UDP LAN Beacon): اگر یکی از مکانیزم‌ها توسط روتر/هات‌اسپات مسدود شود،
+ * مکانیزم دوم بدون خطای کشنده به کار ادامه می‌دهد.
+ */
+class CompositeLanDiscoveryBackend(
+    private val backends: List<LanRoomDiscoveryBackend>
+) : LanRoomDiscoveryBackend {
+
+    override suspend fun advertiseRoom(advertisement: RoomAdvertisement, boundHost: String): Result<Unit> {
+        var anySuccess = false
+        var lastError: Throwable? = null
+        for (backend in backends) {
+            val res = backend.advertiseRoom(advertisement, boundHost)
+            if (res.isSuccess) anySuccess = true else lastError = res.exceptionOrNull()
+        }
+        return if (anySuccess || backends.isEmpty()) {
+            Result.success(Unit)
+        } else {
+            Result.failure(lastError ?: IllegalStateException("All LAN advertisement backends failed"))
+        }
+    }
+
+    override suspend fun stopAdvertising() {
+        backends.forEach { runCatching { it.stopAdvertising() } }
+    }
+
+    override suspend fun startDiscovery(onEvent: suspend (TransportEvent) -> Unit): Result<Unit> {
+        var anySuccess = false
+        var lastError: Throwable? = null
+        for (backend in backends) {
+            val res = backend.startDiscovery(onEvent)
+            if (res.isSuccess) anySuccess = true else lastError = res.exceptionOrNull()
+        }
+        return if (anySuccess || backends.isEmpty()) {
+            Result.success(Unit)
+        } else {
+            Result.failure(lastError ?: IllegalStateException("All LAN discovery backends failed"))
+        }
+    }
+
+    override suspend fun stopDiscovery() {
+        backends.forEach { runCatching { it.stopDiscovery() } }
+    }
+
+    override suspend fun shutdown() {
+        backends.forEach { runCatching { it.shutdown() } }
+    }
+}
+
+/**
+ * مشخصات هات‌اسپات محلی اندروید (`LocalOnlyHotspot`) جهت اتصال گوشی‌های دیگر بدون اینترنت.
+ */
+data class LocalHotspotInfo(
+    val ssid: String,
+    val passphrase: String
+)
+
+/**
+ * آداپتور امن برای راه‌اندازی هات‌اسپات کاملاً آفلاین (`WifiManager.startLocalOnlyHotspot` در API 26+).
+ * در دستگاه‌های قدیمی‌تر یا در نبود مجوز لازم، بدون کرش خطای ساخت‌یافته برمی‌گرداند.
+ */
+class LocalOnlyHotspotAdapter(
+    context: Context,
+    private val permissionChecker: TransportPermissionChecker = TransportPermissionChecker.fromContext(context)
+) {
+    private val appContext = context.applicationContext
+    private val wifiManager: WifiManager? =
+        runCatching { appContext.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager }.getOrNull()
+
+    @Volatile
+    private var activeReservation: WifiManager.LocalOnlyHotspotReservation? = null
+
+    fun isSupportedOnDevice(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && wifiManager != null
+
+    suspend fun startHotspot(): Result<LocalHotspotInfo> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return Result.failure(UnsupportedOperationException("LocalOnlyHotspot requires Android 8.0+ (API 26)"))
+        }
+        val missing = permissionChecker.missingPermissionsFor(PermissionRequirementScope.LOCAL_ONLY_HOTSPOT)
+        if (missing.isNotEmpty()) {
+            return Result.failure(SecurityException("Missing LocalOnlyHotspot permissions: ${missing.joinToString()}"))
+        }
+        val manager = wifiManager
+            ?: return Result.failure(IllegalStateException("WifiManager unavailable on this device"))
+
+        stopHotspot()
+
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation {
+                stopHotspot()
+            }
+            try {
+                val callback = object : WifiManager.LocalOnlyHotspotCallback() {
+                    override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                        if (!cont.isActive) {
+                            runCatching { reservation.close() }
+                            return
+                        }
+                        activeReservation = reservation
+                        val info = extractHotspotInfo(reservation)
+                        cont.resume(Result.success(info))
+                    }
+
+                    override fun onStopped() {
+                        activeReservation = null
+                    }
+
+                    override fun onFailed(reason: Int) {
+                        activeReservation = null
+                        if (cont.isActive) {
+                            cont.resume(Result.failure(IllegalStateException("LocalOnlyHotspot failed with code $reason")))
+                        }
+                    }
+                }
+                manager.startLocalOnlyHotspot(callback, Handler(Looper.getMainLooper()))
+            } catch (e: SecurityException) {
+                if (cont.isActive) cont.resume(Result.failure(e))
+            } catch (e: Exception) {
+                if (cont.isActive) cont.resume(Result.failure(e))
+            }
+        }
+    }
+
+    fun stopHotspot() {
+        val res = activeReservation
+        activeReservation = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { res?.close() }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun extractHotspotInfo(reservation: WifiManager.LocalOnlyHotspotReservation): LocalHotspotInfo {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val softAp = reservation.softApConfiguration
+            val ssid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                softAp.wifiSsid?.toString()?.trim('"') ?: ""
+            } else {
+                @Suppress("DEPRECATION")
+                softAp.ssid ?: ""
+            }
+            val passphrase = softAp.passphrase ?: ""
+            return LocalHotspotInfo(ssid = ssid, passphrase = passphrase)
+        }
+        @Suppress("DEPRECATION")
+        val legacyCfg = reservation.wifiConfiguration
+        @Suppress("DEPRECATION")
+        return LocalHotspotInfo(
+            ssid = legacyCfg?.SSID ?: "",
+            passphrase = legacyCfg?.preSharedKey ?: ""
+        )
+    }
+}

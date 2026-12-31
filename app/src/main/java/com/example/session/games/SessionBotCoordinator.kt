@@ -1,0 +1,165 @@
+package com.example.session.games
+
+import com.example.domain.model.BotDifficulty
+import com.example.domain.model.GameAnimationSpeed
+import com.example.game.bot.BotPlayerCatalog
+import com.example.governance.PlayerId
+import com.example.session.TabletopEmoteDefinition
+import com.example.session.TabletopEmotes
+
+/**
+ * Actor-confined coordinator for bot turn pacing/scheduling and bot emote
+ * deduplication and cooldowns.
+ *
+ * This class introduces no threads, dispatchers, or coroutine scopes. All mutable
+ * scheduling and emote state must be accessed on the owning actor thread of
+ * `LiveSessionRuntimeController`.
+ */
+internal class SessionBotCoordinator(
+    private val maxTriggeredBotEmoteKeys: Int = DEFAULT_MAX_TRIGGERED_EMOTE_KEYS,
+    private val botEmoteCooldownMs: Long = TabletopEmotes.BOT_EMOTE_COOLDOWN_MS
+) {
+    init {
+        require(maxTriggeredBotEmoteKeys > 0) { "maxTriggeredBotEmoteKeys must be positive" }
+        require(botEmoteCooldownMs >= 0L) { "botEmoteCooldownMs must be non-negative" }
+    }
+
+    @Volatile
+    private var animationSpeed: GameAnimationSpeed = GameAnimationSpeed.SLOW
+
+    @Volatile
+    private var botDifficulty: BotDifficulty = BotDifficulty.MEDIUM
+
+    @Volatile
+    private var thinkDelayMs: Long = GameAnimationSpeed.SLOW.botDelayAfterDropMs()
+
+    @Volatile
+    private var isPaused: Boolean = false
+
+    private val scheduledTurnDeadlinesMs = LinkedHashMap<String, Long>()
+    private var lastScheduledTurnKey: String? = null
+    private var lastScheduledTurnReadyAtMs: Long = 0L
+    private val lastBotEmoteMsByPlayer = HashMap<PlayerId, Long>()
+    private val triggeredBotEmoteKeys = LinkedHashSet<String>()
+
+    fun setAnimationSpeed(speed: GameAnimationSpeed) {
+        animationSpeed = speed
+        thinkDelayMs = speed.botDelayAfterDropMs()
+    }
+
+    fun setBotDifficulty(difficulty: BotDifficulty) {
+        botDifficulty = difficulty
+    }
+
+    fun setPaused(paused: Boolean) {
+        isPaused = paused
+        if (!paused) {
+            // Re-baseline deadlines on resume so bots wait a fresh brief beat instead of firing instantaneously
+            clearScheduledTurn()
+        }
+    }
+
+    fun isPaused(): Boolean = isPaused
+
+    fun currentAnimationSpeed(): GameAnimationSpeed = animationSpeed
+
+    fun currentBotDifficulty(): BotDifficulty = botDifficulty
+
+    fun currentThinkDelayMs(): Long = thinkDelayMs
+
+    fun scheduledTurnKey(): String? = lastScheduledTurnKey
+
+    fun scheduledTurnReadyAtMs(): Long = lastScheduledTurnReadyAtMs
+
+    fun clearScheduledTurn() {
+        scheduledTurnDeadlinesMs.clear()
+        lastScheduledTurnKey = null
+        lastScheduledTurnReadyAtMs = 0L
+    }
+
+    /**
+     * Checks whether [turnKey] is ready to execute at [nowMs].
+     * Tracks concurrent independent bot/auto-draw deadlines per [turnKey] so multiple
+     * simultaneous bots (e.g., Trivia, Daberna) do not overwrite each other's timers.
+     */
+    fun isTurnReady(
+        turnKey: String,
+        nowMs: Long,
+        computeDelayMs: () -> Long
+    ): Boolean {
+        if (isPaused) return false
+        val existingDeadline = scheduledTurnDeadlinesMs[turnKey]
+        val deadlineMs = if (existingDeadline != null) {
+            existingDeadline
+        } else {
+            val delayMs = computeDelayMs().coerceAtLeast(0L)
+            val computed = if (nowMs > Long.MAX_VALUE - delayMs) Long.MAX_VALUE else nowMs + delayMs
+            scheduledTurnDeadlinesMs[turnKey] = computed
+            while (scheduledTurnDeadlinesMs.size > MAX_SCHEDULED_TURN_KEYS) {
+                val iterator = scheduledTurnDeadlinesMs.iterator()
+                if (!iterator.hasNext()) break
+                iterator.next()
+                iterator.remove()
+            }
+            computed
+        }
+        lastScheduledTurnKey = turnKey
+        lastScheduledTurnReadyAtMs = deadlineMs
+        return nowMs >= deadlineMs
+    }
+
+    /**
+     * Records [eventKey] in a bounded FIFO set (evicting oldest entries when exceeding
+     * [maxTriggeredBotEmoteKeys]) and selects a bot emote if the player is a bot,
+     * the event passes deterministic trigger gating, and cooldown has elapsed.
+     */
+    fun selectBotEmoteIfAllowed(
+        eventKey: String,
+        botPlayerId: PlayerId,
+        candidateEmoteIds: List<String>,
+        nowMs: Long
+    ): TabletopEmoteDefinition? {
+        if (!BotPlayerCatalog.isBotPlayerId(botPlayerId)) return null
+        if (!triggeredBotEmoteKeys.add(eventKey)) return null
+        while (triggeredBotEmoteKeys.size > maxTriggeredBotEmoteKeys) {
+            val iterator = triggeredBotEmoteKeys.iterator()
+            if (!iterator.hasNext()) break
+            iterator.next()
+            iterator.remove()
+        }
+        if (candidateEmoteIds.isEmpty()) return null
+        val hash = eventKey.hashCode() and 0x7fffffff
+        if (hash % 100 >= EMOTE_TRIGGER_PERCENT) return null
+        val lastBotMs = lastBotEmoteMsByPlayer[botPlayerId]
+        if (lastBotMs != null && nowMs - lastBotMs < botEmoteCooldownMs) return null
+        val chosenId = candidateEmoteIds.getOrNull(hash % candidateEmoteIds.size) ?: return null
+        val def = TabletopEmotes.findById(chosenId) ?: return null
+        lastBotEmoteMsByPlayer[botPlayerId] = nowMs
+        return def
+    }
+
+    fun resolveBotDisplayName(roomDisplayName: String?, botPlayerId: PlayerId): String =
+        roomDisplayName ?: BotPlayerCatalog.findProfile(botPlayerId)?.displayNameFa ?: "ربات"
+
+    fun isEmoteKeyTracked(eventKey: String): Boolean = eventKey in triggeredBotEmoteKeys
+
+    fun trackedEmoteKeyCount(): Int = triggeredBotEmoteKeys.size
+
+    fun clearForRematch() {
+        clearScheduledTurn()
+        lastBotEmoteMsByPlayer.clear()
+        triggeredBotEmoteKeys.clear()
+    }
+
+    fun clearAll() {
+        clearScheduledTurn()
+        lastBotEmoteMsByPlayer.clear()
+        triggeredBotEmoteKeys.clear()
+    }
+
+    companion object {
+        const val DEFAULT_MAX_TRIGGERED_EMOTE_KEYS: Int = 128
+        private const val MAX_SCHEDULED_TURN_KEYS: Int = 64
+        private const val EMOTE_TRIGGER_PERCENT: Int = 42
+    }
+}

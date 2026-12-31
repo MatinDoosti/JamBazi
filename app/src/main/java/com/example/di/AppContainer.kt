@@ -9,13 +9,17 @@ import com.example.data.local.preferences.jamBaziPreferencesDataStore
 import com.example.data.repository.DataStoreAppPreferencesRepository
 import com.example.data.repository.RoomGameConfigPresetRepository
 import com.example.data.repository.RoomLocalPlayerProfileRepository
+import com.example.data.repository.RoomPartyStatsRepository
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.domain.repository.GameConfigPresetRepository
 import com.example.domain.repository.LocalPlayerProfileRepository
+import com.example.domain.repository.PartyStatsRepository
+import com.example.session.JamBaziSessionManager
+import com.example.session.SessionGateway
 
 /**
  * ظرف تزریق وابستگی سبک (Constructor Injection) در سطح فرایند برنامه.
- * مالک نمونه‌های یکتای پایگاه‌داده Room، DataStore و مخازن داده است.
+ * مالک نمونه‌های یکتای پایگاه‌داده Room، DataStore، مخازن داده و مدیر نشست زنده است.
  */
 interface AppContainer {
     val gameRegistry: GameRegistry
@@ -23,6 +27,8 @@ interface AppContainer {
     val localPlayerProfileRepository: LocalPlayerProfileRepository
     val gameConfigPresetRepository: GameConfigPresetRepository
     val appPreferencesRepository: AppPreferencesRepository
+    val partyStatsRepository: PartyStatsRepository
+    val sessionGateway: SessionGateway
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -49,5 +55,16 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val appPreferencesRepository: AppPreferencesRepository by lazy {
         DataStoreAppPreferencesRepository(appContext.jamBaziPreferencesDataStore)
+    }
+
+    override val partyStatsRepository: PartyStatsRepository by lazy {
+        RoomPartyStatsRepository(database.partyStatsDao())
+    }
+
+    override val sessionGateway: SessionGateway by lazy {
+        JamBaziSessionManager(
+            context = appContext,
+            gameRegistry = gameRegistry
+        )
     }
 }

@@ -82,11 +82,13 @@ class RoomGovernanceCoordinator(
 
     fun proposeGovernanceCommand(
         actionId: ActionId,
-        command: RoomGovernanceCommand
+        command: RoomGovernanceCommand,
+        originPeerId: String? = null
     ): ProposalResult {
         return raftNode.proposeCommand(
             actionId = actionId,
-            envelope = RoomGovernanceCodec.encodeToEnvelope(command)
+            envelope = RoomGovernanceCodec.encodeToEnvelope(command),
+            originPeerId = originPeerId
         )
     }
 
@@ -97,7 +99,8 @@ class RoomGovernanceCoordinator(
         creatorPlayerId: PlayerId,
         creatorNodeId: RaftNodeId,
         creatorDisplayName: String,
-        settings: LobbySettings
+        settings: LobbySettings,
+        originPeerId: String? = null
     ): ProposalResult = proposeGovernanceCommand(
         actionId = actionId,
         command = RoomGovernanceCommand.CreateRoom(
@@ -107,55 +110,64 @@ class RoomGovernanceCoordinator(
             creatorNodeId = creatorNodeId,
             creatorDisplayName = creatorDisplayName,
             settings = settings
-        )
+        ),
+        originPeerId = originPeerId
     )
 
     fun joinRoom(
         actionId: ActionId,
         playerId: PlayerId,
         nodeId: RaftNodeId,
-        displayName: String
+        displayName: String,
+        originPeerId: String? = null
     ): ProposalResult = proposeGovernanceCommand(
         actionId = actionId,
         command = RoomGovernanceCommand.JoinRoom(
             playerId = playerId,
             nodeId = nodeId,
             displayName = displayName
-        )
+        ),
+        originPeerId = originPeerId
     )
 
     fun reconnectPlayer(
         actionId: ActionId,
         playerId: PlayerId,
         nodeId: RaftNodeId,
-        displayName: String
+        displayName: String,
+        originPeerId: String? = null
     ): ProposalResult = proposeGovernanceCommand(
         actionId = actionId,
         command = RoomGovernanceCommand.ReconnectPlayer(
             playerId = playerId,
             nodeId = nodeId,
             displayName = displayName
-        )
+        ),
+        originPeerId = originPeerId
     )
 
     fun leaveRoom(
         actionId: ActionId,
-        playerId: PlayerId
+        playerId: PlayerId,
+        originPeerId: String? = null
     ): ProposalResult = proposeGovernanceCommand(
         actionId = actionId,
-        command = RoomGovernanceCommand.LeaveRoom(playerId = playerId)
+        command = RoomGovernanceCommand.LeaveRoom(playerId = playerId),
+        originPeerId = originPeerId
     )
 
     fun markPlayerDisconnected(
         actionId: ActionId,
         playerId: PlayerId,
-        permanentDeparture: Boolean
+        permanentDeparture: Boolean,
+        originPeerId: String? = null
     ): ProposalResult = proposeGovernanceCommand(
         actionId = actionId,
         command = RoomGovernanceCommand.MarkPlayerDisconnected(
             playerId = playerId,
             permanentDeparture = permanentDeparture
-        )
+        ),
+        originPeerId = originPeerId
     )
 
     fun kickPlayer(
@@ -256,6 +268,14 @@ class RoomGovernanceCoordinator(
         )
     )
 
+    fun completeMatch(
+        actionId: ActionId,
+        gameId: String
+    ): ProposalResult = proposeGovernanceCommand(
+        actionId = actionId,
+        command = RoomGovernanceCommand.CompleteMatch(gameId = gameId)
+    )
+
     /**
      * خروج باوقار یک بازیکن و در صورت رهبر فنی بودن گره خروجی، آغاز انتقال رهبری (§3.10)
      * به رأی‌دهنده واجد شرایط بعدی.
@@ -264,9 +284,14 @@ class RoomGovernanceCoordinator(
         leaveActionId: ActionId,
         leavingPlayerId: PlayerId,
         leavingNodeId: RaftNodeId,
-        preferredNextLeader: RaftNodeId? = null
+        preferredNextLeader: RaftNodeId? = null,
+        originPeerId: String? = null
     ): GracefulLeaveOutcome {
-        val govResult = leaveRoom(actionId = leaveActionId, playerId = leavingPlayerId)
+        val govResult = leaveRoom(
+            actionId = leaveActionId,
+            playerId = leavingPlayerId,
+            originPeerId = originPeerId
+        )
         val transferResult = if (
             govResult is ProposalResult.Accepted &&
             leavingNodeId == raftNode.nodeId &&

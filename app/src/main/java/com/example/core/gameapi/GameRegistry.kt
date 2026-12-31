@@ -60,12 +60,48 @@ class GameRegistry(
 
 /**
  * سازنده رجیستری تولیدی برنامه.
- * در فاز ۱ هیچ بازی واقعی ثبت نشده است تا فهرست بازی‌ها وضعیت خالی استاندارد را نشان دهد.
+ * از فاز ۶ به بعد، پلاگین‌های آماده انتشار (نخستین بازی: «اسم فامیل») پس از عبور از [PluginVerifier]
+ * در فهرست عمومی کاتالوگ ثبت می‌شوند.
  */
 object DefaultGameRegistry {
     fun create(
         drawableResourceValidator: DrawableResourceValidator? = null
-    ): GameRegistry = GameRegistry(
-        PluginVerifier(drawableResourceValidator = drawableResourceValidator)
-    )
+    ): GameRegistry {
+        val registry = GameRegistry(
+            PluginVerifier(drawableResourceValidator = drawableResourceValidator)
+        )
+        val plugins: List<GamePlugin> = listOf(
+            com.example.game.esmfamil.EsmFamilGamePlugin(),
+            com.example.game.dotsandboxes.DotsAndBoxesGamePlugin(),
+            com.example.game.spy.SpyGamePlugin(),
+            com.example.game.codenames.CodenamesGamePlugin(),
+            com.example.game.uno.UnoGamePlugin(),
+            com.example.game.haftkhabis.HaftKhabisGamePlugin(),
+            com.example.game.chaharbarg.ChaharBargGamePlugin(),
+            com.example.game.khafashi.KhafashiGamePlugin(),
+            com.example.game.yogi.YogiGamePlugin(),
+            com.example.game.hokm.HokmGamePlugin(),
+            com.example.game.mensch.MenschGamePlugin(),
+            com.example.game.mafia.MafiaGamePlugin(),
+            com.example.game.pantomime.PantomimeGamePlugin(),
+            com.example.game.snakesandladders.SnakesAndLaddersGamePlugin(),
+            com.example.game.sheryadetnare.SherYadetNareGamePlugin(),
+            com.example.game.tajershahr.TajerShahrGamePlugin(),
+            com.example.game.chess.ChessGamePlugin(),
+            com.example.game.battleship.BattleshipGamePlugin(),
+            com.example.game.football.FootballGamePlugin(),
+            com.example.game.bluff.BluffGamePlugin(),
+            com.example.game.trivia.TriviaGamePlugin(),
+            com.example.game.golyapooch.GolYaPoochGamePlugin(),
+            com.example.game.daberna.DabernaGamePlugin(),
+            com.example.game.kahroba.KahrobaGamePlugin()
+        )
+        for (plugin in plugins) {
+            val result = registry.register(plugin)
+            check(result is PluginRegistrationResult.Registered) {
+                "Failed to register built-in game plugin '${plugin.metadata.id}': $result"
+            }
+        }
+        return registry
+    }
 }

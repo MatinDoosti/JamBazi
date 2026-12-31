@@ -194,6 +194,26 @@ class InMemoryRaftStorage(
 
     override fun loadAppliedActionIds(): Set<ActionId> = appliedActions.keys.toSet()
 
+    override fun isActionApplied(actionId: ActionId): Boolean = actionId in appliedActions
+
+    override fun findFirstLogIndexByActionId(actionId: ActionId): Long? {
+        return logEntries.values.firstOrNull { it.actionId == actionId }?.index
+    }
+
+    override fun findFirstIndexOfTerm(term: Long, fromIndexInclusive: Long): Long? {
+        return logEntries.tailMap(fromIndexInclusive).values.firstOrNull { it.term == term }?.index
+    }
+
+    override fun findLastIndexOfTerm(term: Long, fromIndexInclusive: Long): Long? {
+        return logEntries.tailMap(fromIndexInclusive).values.lastOrNull { it.term == term }?.index
+    }
+
+    override fun loadConfigurationEntries(fromIndexInclusive: Long): List<RaftLogEntry> {
+        return logEntries.tailMap(fromIndexInclusive).values
+            .filter { it.type == com.example.raft.model.RaftLogEntryType.CONFIGURATION }
+            .map(::deepCopy)
+    }
+
     override fun recordAppliedAction(actionId: ActionId, logIndex: Long) {
         appliedActions.putIfAbsent(actionId, logIndex)
         recordEvent(

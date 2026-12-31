@@ -46,7 +46,11 @@ data class RaftLogEntryEntity(
     @ColumnInfo(name = "action_id")
     val actionId: String?,
     @ColumnInfo(name = "encoded_envelope", typeAffinity = ColumnInfo.BLOB)
-    val encodedEnvelope: ByteArray
+    val encodedEnvelope: ByteArray,
+    @ColumnInfo(name = "origin_peer_id")
+    val originPeerId: String? = null,
+    @ColumnInfo(name = "consensus_logical_ms", defaultValue = "0")
+    val consensusLogicalMs: Long = 0L
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -55,7 +59,9 @@ data class RaftLogEntryEntity(
             term == other.term &&
             entryType == other.entryType &&
             actionId == other.actionId &&
-            encodedEnvelope.contentEquals(other.encodedEnvelope)
+            encodedEnvelope.contentEquals(other.encodedEnvelope) &&
+            originPeerId == other.originPeerId &&
+            consensusLogicalMs == other.consensusLogicalMs
     }
 
     override fun hashCode(): Int {
@@ -64,6 +70,8 @@ data class RaftLogEntryEntity(
         result = 31 * result + entryType.hashCode()
         result = 31 * result + (actionId?.hashCode() ?: 0)
         result = 31 * result + encodedEnvelope.contentHashCode()
+        result = 31 * result + (originPeerId?.hashCode() ?: 0)
+        result = 31 * result + consensusLogicalMs.hashCode()
         return result
     }
 }

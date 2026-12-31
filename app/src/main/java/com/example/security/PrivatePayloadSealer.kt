@@ -1,6 +1,7 @@
 package com.example.security
 
 import com.example.governance.RoomId
+import com.google.crypto.tink.Aead
 import com.google.crypto.tink.HybridDecrypt
 import com.google.crypto.tink.HybridEncrypt
 import com.google.crypto.tink.KeyTemplates
@@ -11,6 +12,79 @@ import com.google.crypto.tink.hybrid.HybridConfig
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.security.GeneralSecurityException
+
+/**
+ * کلید عمومی معتبر HPKE (سریال‌سازی بدون راز Tink Proto Keyset برای `DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM`).
+ */
+data class HpkePublicKey(
+    val keysetBytes: ByteArray
+) {
+    init {
+        require(keysetBytes.size in 1..MAX_PUBLIC_KEYSET_BYTES) {
+            "Invalid HPKE public keyset size: ${keysetBytes.size}"
+        }
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is HpkePublicKey) return false
+        return ConstantTime.equals(keysetBytes, other.keysetBytes)
+    }
+
+    override fun hashCode(): Int = keysetBytes.contentHashCode()
+
+    companion object {
+        const val MAX_PUBLIC_KEYSET_BYTES: Int = 4_096
+    }
+}
+
+/**
+ * پیوند امضاشده کلید عمومی HPKE یک همتا به هویت بلندمدت (Ed25519 / ECDSA P-256) و اتاق فعال.
+ * مانع تزریق یا جایگزینی کلید HPKE تأییدنشده در توزیع وضعیت مخفی می‌شود.
+ */
+object HpkeKeyBindingAuth {
+    private val BINDING_DOMAIN = "JAMBAZI-HPKE-KEY-BINDING-V1".toByteArray(Charsets.UTF_8)
+
+    fun buildCanonicalPayload(
+        roomId: RoomId,
+        peerId: PeerId,
+        hpkePublicKey: HpkePublicKey
+    ): ByteArray {
+        val baos = ByteArrayOutputStream()
+        DataOutputStream(baos).use { out ->
+            out.write(BINDING_DOMAIN)
+            writeLengthPrefixed(out, roomId.value.toByteArray(Charsets.UTF_8))
+            writeLengthPrefixed(out, peerId.value.toByteArray(Charsets.UTF_8))
+            writeLengthPrefixed(out, hpkePublicKey.keysetBytes)
+        }
+        return baos.toByteArray()
+    }
+
+    fun signBinding(
+        identityHandle: DeviceIdentityHandle,
+        roomId: RoomId,
+        hpkePublicKey: HpkePublicKey
+    ): ByteArray {
+        val payload = buildCanonicalPayload(roomId, identityHandle.publicIdentity.peerId, hpkePublicKey)
+        return identityHandle.sign(payload)
+    }
+
+    fun verifyBinding(
+        pinnedIdentity: PeerPublicIdentity,
+        roomId: RoomId,
+        hpkePublicKey: HpkePublicKey,
+        signature: ByteArray
+    ): Boolean {
+        if (signature.isEmpty()) return false
+        val payload = buildCanonicalPayload(roomId, pinnedIdentity.peerId, hpkePublicKey)
+        return IdentitySignatureVerifier.verify(pinnedIdentity, payload, signature)
+    }
+
+    private fun writeLengthPrefixed(out: DataOutputStream, bytes: ByteArray) {
+        out.writeInt(bytes.size)
+        out.write(bytes)
+    }
+}
 
 /**
  * بسته‌بندی و رمزگشایی محموله‌های خصوصی بازیکن / وضعیت مخفی بازی (لایه‌های ۲ و ۴ `STRICT_PRIVACY`)
@@ -40,7 +114,7 @@ object PrivatePayloadSealer {
     }
 
     /**
-     * جفت‌کلید HPKE موقت یا اتاقی برای دریافت محموله‌های خصوصی یک گیرنده.
+     * جفت‌کلید HPKE موقت یا پایدار دستگاه برای دریافت محموله‌های خصوصی یک گیرنده.
      */
     class HpkeRecipientKeyPair internal constructor(
         private val privateHandle: KeysetHandle
@@ -48,6 +122,17 @@ object PrivatePayloadSealer {
         fun exportPublicKeysetBytes(): ByteArray {
             val publicHandle = privateHandle.publicKeysetHandle
             return TinkProtoKeysetFormat.serializeKeysetWithoutSecret(publicHandle)
+        }
+
+        fun exportPublicKey(): HpkePublicKey = HpkePublicKey(exportPublicKeysetBytes())
+
+        /**
+         * سریال‌سازی رمزنگاری‌شده جفت‌کلید خصوصی HPKE با کلید اصلی AEAD (مانند `AndroidKeyStore`)
+         * جهت ذخیره‌سازی امن در حال سکون بدون نوشتن هیچ کلید خصوصی متن‌ساده روی دیسک.
+         */
+        fun serializeEncrypted(masterAead: Aead, associatedData: ByteArray): ByteArray {
+            ensureRegistered()
+            return TinkProtoKeysetFormat.serializeEncryptedKeyset(privateHandle, masterAead, associatedData)
         }
 
         fun open(
@@ -71,6 +156,43 @@ object PrivatePayloadSealer {
         ensureRegistered()
         val handle = KeysetHandle.generateNew(KeyTemplates.get(HPKE_KEY_TEMPLATE_NAME))
         return HpkeRecipientKeyPair(handle)
+    }
+
+    fun parseEncryptedRecipientKeyPair(
+        encryptedKeysetBytes: ByteArray,
+        masterAead: Aead,
+        associatedData: ByteArray
+    ): Result<HpkeRecipientKeyPair> {
+        ensureRegistered()
+        return try {
+            val handle = TinkProtoKeysetFormat.parseEncryptedKeyset(
+                encryptedKeysetBytes,
+                masterAead,
+                associatedData
+            )
+            // Validate both decrypt primitive and public exportability fail-closed
+            handle.getPrimitive(RegistryConfiguration.get(), HybridDecrypt::class.java)
+            handle.publicKeysetHandle.getPrimitive(RegistryConfiguration.get(), HybridEncrypt::class.java)
+            Result.success(HpkeRecipientKeyPair(handle))
+        } catch (e: GeneralSecurityException) {
+            Result.failure(e)
+        } catch (e: IllegalArgumentException) {
+            Result.failure(e)
+        }
+    }
+
+    fun validatePublicKeysetBytes(keysetBytes: ByteArray): Result<HpkePublicKey> {
+        ensureRegistered()
+        return try {
+            val publicKey = HpkePublicKey(keysetBytes.copyOf())
+            val publicHandle = TinkProtoKeysetFormat.parseKeysetWithoutSecret(publicKey.keysetBytes)
+            publicHandle.getPrimitive(RegistryConfiguration.get(), HybridEncrypt::class.java)
+            Result.success(publicKey)
+        } catch (e: GeneralSecurityException) {
+            Result.failure(e)
+        } catch (e: IllegalArgumentException) {
+            Result.failure(e)
+        }
     }
 
     fun sealForRecipient(

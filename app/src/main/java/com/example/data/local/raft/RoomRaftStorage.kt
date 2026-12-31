@@ -104,6 +104,26 @@ class RoomRaftStorage(
         return dao.loadAppliedActionIds().map(::ActionId).toSet()
     }
 
+    override fun isActionApplied(actionId: ActionId): Boolean {
+        return dao.isActionAppliedMarker(actionId.value) != null
+    }
+
+    override fun findFirstLogIndexByActionId(actionId: ActionId): Long? {
+        return dao.findFirstIndexByActionId(actionId.value)
+    }
+
+    override fun findFirstIndexOfTerm(term: Long, fromIndexInclusive: Long): Long? {
+        return dao.findFirstIndexOfTerm(term, fromIndexInclusive)
+    }
+
+    override fun findLastIndexOfTerm(term: Long, fromIndexInclusive: Long): Long? {
+        return dao.findLastIndexOfTerm(term, fromIndexInclusive)
+    }
+
+    override fun loadConfigurationEntries(fromIndexInclusive: Long): List<RaftLogEntry> {
+        return dao.loadEntriesByType(RaftLogEntryType.CONFIGURATION.name, fromIndexInclusive).map(::toDomain)
+    }
+
     override fun recordAppliedAction(actionId: ActionId, logIndex: Long) {
         database.runInTransaction {
             dao.insertAppliedAction(
@@ -125,7 +145,9 @@ class RoomRaftStorage(
             term = entry.term,
             entryType = entry.type.name,
             actionId = entry.actionId?.value,
-            encodedEnvelope = PayloadEnvelopeCodec.encode(entry.envelope)
+            encodedEnvelope = PayloadEnvelopeCodec.encode(entry.envelope),
+            originPeerId = entry.originPeerId,
+            consensusLogicalMs = entry.consensusLogicalMs
         )
     }
 
@@ -135,7 +157,9 @@ class RoomRaftStorage(
             term = entity.term,
             type = RaftLogEntryType.valueOf(entity.entryType),
             actionId = entity.actionId?.let(::ActionId),
-            envelope = PayloadEnvelopeCodec.decode(entity.encodedEnvelope)
+            envelope = PayloadEnvelopeCodec.decode(entity.encodedEnvelope),
+            originPeerId = entity.originPeerId,
+            consensusLogicalMs = entity.consensusLogicalMs
         )
     }
 }

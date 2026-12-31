@@ -100,6 +100,7 @@ class RaftNode(
     private val matchIndex = mutableMapOf<RaftNodeId, Long>()
     private val lastQuorumContactMs = mutableMapOf<RaftNodeId, Long>()
     private var lastLeaderContactMs: Long = Long.MIN_VALUE
+    private var lastConsensusLogicalMs: Long = 0L
 
     internal var onBeforeAdvanceLastApplied: ((RaftLogEntry) -> Unit)? = null
 
@@ -172,6 +173,11 @@ class RaftNode(
         clearLeadershipTransferState()
 
         val (lastIdx, _) = lastLogIndexAndTerm()
+        lastConsensusLogicalMs = if (lastIdx >= 1L) {
+            storage.loadEntry(lastIdx)?.consensusLogicalMs ?: 0L
+        } else {
+            0L
+        }
         commitIndex = minOf(
             maxOf(hardState.durableCommitIndex, snapshotMetadata.lastIncludedIndex),
             lastIdx
@@ -193,8 +199,8 @@ class RaftNode(
         val (lastIdx, _) = lastLogIndexAndTerm()
         val scanStart = snapshotMetadata.lastIncludedIndex + 1L
         if (scanStart <= lastIdx) {
-            val entries = storage.loadLogRange(scanStart, lastIdx)
-            for (entry in entries) {
+            val configEntries = storage.loadConfigurationEntries(scanStart)
+            for (entry in configEntries) {
                 if (entry.type == RaftLogEntryType.CONFIGURATION) {
                     val decoded = ClusterConfigCodec.decodeFromEnvelope(entry.envelope)
                     activeConfig = decoded
@@ -266,11 +272,12 @@ class RaftNode(
     }
 
     /**
-     * پیشنهاد یک فرمان کاربردی جدید با [actionId] یکتا.
+     * پیشنهاد یک فرمان کاربردی جدید با [actionId] یکتا و مبدأ احراز هویت‌شده [originPeerId].
      */
     fun proposeCommand(
         actionId: ActionId,
-        envelope: VersionedPayloadEnvelope
+        envelope: VersionedPayloadEnvelope,
+        originPeerId: String? = null
     ): ProposalResult {
         if (!clusterConfig.isVoter(nodeId)) {
             return ProposalResult.NotVotingMember
@@ -298,7 +305,9 @@ class RaftNode(
             term = currentTerm,
             type = RaftLogEntryType.COMMAND,
             actionId = actionId,
-            envelope = envelope
+            envelope = envelope,
+            originPeerId = originPeerId,
+            consensusLogicalMs = nextConsensusLogicalMs()
         )
         storage.appendEntries(listOf(entry))
         matchIndex[nodeId] = entry.index
@@ -436,7 +445,8 @@ class RaftNode(
             term = currentTerm,
             type = RaftLogEntryType.CONFIGURATION,
             actionId = actionId,
-            envelope = ClusterConfigCodec.encodeToEnvelope(targetConfig)
+            envelope = ClusterConfigCodec.encodeToEnvelope(targetConfig),
+            consensusLogicalMs = nextConsensusLogicalMs()
         )
         storage.appendEntries(listOf(entry))
 
@@ -582,6 +592,10 @@ class RaftNode(
      */
     private fun startPreVote() {
         check(clusterConfig.isVoter(nodeId)) { "Non-voting node ${nodeId.value} cannot start PreVote" }
+        if (currentTerm >= Long.MAX_VALUE) {
+            resetElectionDeadline()
+            return
+        }
 
         role = RaftRole.PRE_CANDIDATE
         leaderId = null
@@ -614,7 +628,9 @@ class RaftNode(
     ) {
         // PreVote هرگز currentTerm یا votedFor گیرنده را تغییر نمی‌دهد و باعث عقب‌نشینی رهبر سالم نمی‌شود.
         val hasActiveLeader = hasActiveLeaderContact()
-        val votersValid = clusterConfig.isVoter(nodeId) && clusterConfig.isVoter(request.candidateId)
+        val votersValid = clusterConfig.isVoter(nodeId) &&
+            clusterConfig.isVoter(request.candidateId) &&
+            from == request.candidateId
         val (myLastIndex, myLastTerm) = lastLogIndexAndTerm()
         val candidateLogUpToDate = (request.lastLogTerm > myLastTerm) ||
             (request.lastLogTerm == myLastTerm && request.lastLogIndex >= myLastIndex)
@@ -659,6 +675,11 @@ class RaftNode(
 
     private fun startElection(isLeadershipTransfer: Boolean) {
         check(clusterConfig.isVoter(nodeId)) { "Non-voting node ${nodeId.value} cannot start an election" }
+        if (currentTerm >= Long.MAX_VALUE) {
+            role = RaftRole.FOLLOWER
+            resetElectionDeadline()
+            return
+        }
 
         currentTerm += 1L
         role = RaftRole.CANDIDATE
@@ -709,7 +730,8 @@ class RaftNode(
             term = currentTerm,
             type = RaftLogEntryType.NO_OP,
             actionId = null,
-            envelope = VersionedPayloadEnvelope.noOp()
+            envelope = VersionedPayloadEnvelope.noOp(),
+            consensusLogicalMs = nextConsensusLogicalMs()
         )
         // ثبت و پایدارسازی NO_OP دوره جاری در ابتدای رهبری (مطابق §5.4.2 و پیش‌شرط §4.1)
         storage.appendEntries(listOf(noOpEntry))
@@ -825,7 +847,7 @@ class RaftNode(
 
         // حتی در حالت isLeadershipTransfer = true، گیرنده و کاندیدا باید رأی‌دهنده فعال در پیکربندی
         // فعلی باشند؛ گره حذف‌شده یا غیررأی‌دهنده هرگز نباید دوره را بالا ببرد یا رهبر سالم را برکنار کند (§4.2.3).
-        if (!clusterConfig.isVoter(nodeId) || !clusterConfig.isVoter(request.candidateId)) {
+        if (!clusterConfig.isVoter(nodeId) || !clusterConfig.isVoter(request.candidateId) || from != request.candidateId) {
             transport.send(
                 from = nodeId,
                 to = from,
@@ -917,6 +939,31 @@ class RaftNode(
         from: RaftNodeId,
         request: RaftMessage.AppendEntriesRequest
     ) {
+        // Reject AppendEntries from non-members or spoofed leaderId before any term step-down.
+        if (!clusterConfig.isMember(from) || from != request.leaderId) {
+            return
+        }
+        // Validate entry contiguity & term invariants before stepping down or touching storage.
+        if (request.prevLogIndex < 0L || request.prevLogTerm < 0L) {
+            return
+        }
+        for (i in request.entries.indices) {
+            val incoming = request.entries[i]
+            val expectedIndex = request.prevLogIndex + 1L + i.toLong()
+            if (incoming.index != expectedIndex || incoming.term < 1L || incoming.term > request.term) {
+                transport.send(
+                    from = nodeId,
+                    to = from,
+                    message = RaftMessage.AppendEntriesResponse(
+                        term = currentTerm,
+                        followerId = nodeId,
+                        success = false,
+                        matchIndex = 0L
+                    )
+                )
+                return
+            }
+        }
         if (request.term < currentTerm) {
             transport.send(
                 from = nodeId,
@@ -1049,6 +1096,11 @@ class RaftNode(
 
         val (updatedLastIndex, _) = lastLogIndexAndTerm()
         val lastNewEntryIndex = request.entries.lastOrNull()?.index ?: request.prevLogIndex
+        request.entries.maxOfOrNull { it.consensusLogicalMs }?.let { maxTs ->
+            if (maxTs > lastConsensusLogicalMs) {
+                lastConsensusLogicalMs = maxTs
+            }
+        }
 
         // پیشروی commitIndex پیرو (قانون ۵ شکل ۲ مقاله Raft)
         if (request.leaderCommit > commitIndex) {
@@ -1397,11 +1449,8 @@ class RaftNode(
     }
 
     private fun findFirstIndexOfTerm(term: Long): Long {
-        val (lastIdx, _) = lastLogIndexAndTerm()
         val start = snapshotMetadata.lastIncludedIndex + 1L
-        if (start > lastIdx) return start
-        val entries = storage.loadLogRange(start, lastIdx)
-        return entries.firstOrNull { it.term == term }?.index ?: start
+        return storage.findFirstIndexOfTerm(term, start) ?: start
     }
 
     private fun computeBacktrackNextIndex(
@@ -1410,14 +1459,10 @@ class RaftNode(
         conflictIndex: Long?
     ): Long {
         if (conflictTerm != null) {
-            val (lastIdx, _) = lastLogIndexAndTerm()
             val start = snapshotMetadata.lastIncludedIndex + 1L
-            if (start <= lastIdx) {
-                val entries = storage.loadLogRange(start, lastIdx)
-                val lastInLeaderWithTerm = entries.lastOrNull { it.term == conflictTerm }
-                if (lastInLeaderWithTerm != null) {
-                    return (lastInLeaderWithTerm.index + 1L).coerceAtLeast(1L)
-                }
+            val lastInLeaderWithTerm = storage.findLastIndexOfTerm(conflictTerm, start)
+            if (lastInLeaderWithTerm != null) {
+                return (lastInLeaderWithTerm + 1L).coerceAtLeast(1L)
             }
         }
         if (conflictIndex != null && conflictIndex >= 1L) {
@@ -1427,16 +1472,22 @@ class RaftNode(
     }
 
     private fun findExistingActionIndex(actionId: ActionId): Long? {
-        val (lastIdx, _) = lastLogIndexAndTerm()
-        val start = snapshotMetadata.lastIncludedIndex + 1L
-        if (start <= lastIdx) {
-            val entries = storage.loadLogRange(start, lastIdx)
-            val inLog = entries.firstOrNull { it.actionId == actionId }
-            if (inLog != null) return inLog.index
-        }
+        val inLog = storage.findFirstLogIndexByActionId(actionId)
+        if (inLog != null) return inLog
         return stateMachine.executedCommandsSnapshot()
             .firstOrNull { it.actionId == actionId }
             ?.logIndex
+    }
+
+    private fun nextConsensusLogicalMs(): Long {
+        val clockNow = clock.nowMs().coerceAtLeast(0L)
+        val next = when {
+            clockNow > lastConsensusLogicalMs -> clockNow
+            lastConsensusLogicalMs < Long.MAX_VALUE -> lastConsensusLogicalMs + 1L
+            else -> Long.MAX_VALUE
+        }
+        lastConsensusLogicalMs = next
+        return next
     }
 
     companion object {

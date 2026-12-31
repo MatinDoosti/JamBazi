@@ -71,9 +71,9 @@ class IdempotentActionExecutor(
         if (entry.index in appliedByIndex) {
             return
         }
-        appliedByIndex[entry.index] = entry
 
         if (entry.type == RaftLogEntryType.NO_OP || entry.type == RaftLogEntryType.CONFIGURATION) {
+            appliedByIndex[entry.index] = entry
             return
         }
 
@@ -81,22 +81,18 @@ class IdempotentActionExecutor(
             "COMMAND entry at index ${entry.index} must have an ActionId"
         }
 
-        if (!appliedActionIds.add(actionId)) {
+        if (actionId in appliedActionIds) {
+            appliedByIndex[entry.index] = entry
             duplicateSkippedCount += 1
             return
         }
 
-        executedCommands += AppliedCommandRecord(
-            logIndex = entry.index,
-            term = entry.term,
-            actionId = actionId,
-            payloadBytes = entry.envelope.payload.copyOf()
-        )
-
         val storage = durableStorage
         if (storage != null) {
-            val alreadyDurablyRecorded = actionId in storage.loadAppliedActionIds()
-            if (alreadyDurablyRecorded && (delegate == null || delegate.isDurableStateMachine)) {
+            val alreadyDurablyRecorded = storage.isActionApplied(actionId)
+            if (alreadyDurablyRecorded && delegate != null && delegate.isDurableStateMachine) {
+                appliedByIndex[entry.index] = entry
+                appliedActionIds.add(actionId)
                 durableDuplicateSkippedCount += 1
                 return
             }
@@ -109,10 +105,20 @@ class IdempotentActionExecutor(
         } else {
             delegate?.apply(entry)
         }
+
+        // Only mutate in-memory dedup/history state AFTER durable commit & delegate execution succeed.
+        appliedByIndex[entry.index] = entry
+        appliedActionIds.add(actionId)
+        executedCommands += AppliedCommandRecord(
+            logIndex = entry.index,
+            term = entry.term,
+            actionId = actionId,
+            payloadBytes = entry.envelope.payload.copyOf()
+        )
     }
 
     fun isActionApplied(actionId: ActionId): Boolean =
-        actionId in appliedActionIds || (durableStorage?.loadAppliedActionIds()?.contains(actionId) == true)
+        actionId in appliedActionIds || (durableStorage?.isActionApplied(actionId) == true)
 
     fun appliedActionIdsSnapshot(): Set<ActionId> = appliedActionIds.toSet()
 

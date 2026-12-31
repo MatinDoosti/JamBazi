@@ -83,6 +83,10 @@ sealed interface RoomGovernanceCommand {
         val voteId: String,
         val nowLogicalMs: Long
     ) : RoomGovernanceCommand
+
+    data class CompleteMatch(
+        val gameId: String
+    ) : RoomGovernanceCommand
 }
 
 /**
@@ -109,6 +113,8 @@ object RoomGovernanceCodec {
     private const val OP_PROPOSE_EARLY_TERMINATION: Byte = 11
     private const val OP_CAST_EARLY_TERMINATION_VOTE: Byte = 12
     private const val OP_RESOLVE_EARLY_TERMINATION_TIMEOUT: Byte = 13
+    private const val OP_COMPLETE_MATCH: Byte = 14
+    private const val MAX_CUSTOM_OPTIONS: Int = 128
 
     fun encodeToEnvelope(command: RoomGovernanceCommand): VersionedPayloadEnvelope {
         return VersionedPayloadEnvelope(
@@ -209,6 +215,10 @@ object RoomGovernanceCodec {
                 out.writeString(command.voteId)
                 out.writeLong(command.nowLogicalMs)
             }
+            is RoomGovernanceCommand.CompleteMatch -> {
+                out.writeByte(OP_COMPLETE_MATCH)
+                out.writeString(command.gameId)
+            }
         }
         return out.toByteArray()
     }
@@ -300,6 +310,9 @@ object RoomGovernanceCodec {
                 voteId = reader.readString(),
                 nowLogicalMs = reader.readLong()
             )
+            OP_COMPLETE_MATCH -> RoomGovernanceCommand.CompleteMatch(
+                gameId = reader.readString()
+            )
             else -> throw PayloadEnvelopeCodecException("Unknown governance command opcode: $opcode")
         }
         if (reader.hasRemaining()) {
@@ -329,6 +342,9 @@ object RoomGovernanceCodec {
         val optionCount = reader.readInt()
         if (optionCount < 0) {
             throw PayloadEnvelopeCodecException("Negative customOptions count: $optionCount")
+        }
+        if (optionCount > MAX_CUSTOM_OPTIONS || optionCount > reader.remaining() / 8) {
+            throw PayloadEnvelopeCodecException("customOptions count exceeds bounds: $optionCount")
         }
         val options = LinkedHashMap<String, String>(optionCount)
         repeat(optionCount) {

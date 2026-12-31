@@ -441,8 +441,6 @@ class HandshakeSession(
             return fail(SecurityRejectionReason.PEER_IDENTITY_MISMATCH, "Cannot establish handshake with self")
         }
 
-        evaluateTrustOrFail(serverHello.responderIdentity)?.let { return it }
-
         val clientHello = pendingClientHello
             ?: return fail(SecurityRejectionReason.HANDSHAKE_INVALID_STATE, "Missing ClientHello state")
 
@@ -466,6 +464,9 @@ class HandshakeSession(
         if (!serverSigValid) {
             return fail(SecurityRejectionReason.INVALID_SIGNATURE, "Responder signature verification failed")
         }
+
+        // Only mutate the trust store AFTER verifying the responder's signature to prevent unauthenticated poisoning.
+        evaluateTrustOrFail(serverHello.responderIdentity)?.let { return it }
 
         val myEphPriv = ephemeralPrivateKey
             ?: return fail(SecurityRejectionReason.HANDSHAKE_INVALID_STATE, "Missing ephemeral private key")
@@ -587,10 +588,13 @@ class HandshakeSession(
         val remote = material.remoteIdentity
         val code = material.sasCode
 
-        // کنترل دوباره trustStore برای تضمین اینکه حین انتظار وضعیت KEY_MISMATCH رخ نداده است
+        // کنترل دوباره trustStore برای تضمین اینکه حین انتظار وضعیت KEY_MISMATCH یا REJECTED رخ نداده است
         val existingRecord = trustStore.getRecord(remote.peerId)
         if (existingRecord?.status == PeerVerificationStatus.KEY_MISMATCH) {
             return fail(SecurityRejectionReason.PEER_KEY_MISMATCH, "Peer ${remote.peerId.value} is in KEY_MISMATCH state")
+        }
+        if (existingRecord?.status == PeerVerificationStatus.REJECTED) {
+            return fail(SecurityRejectionReason.PEER_REJECTED, "Peer ${remote.peerId.value} was previously rejected")
         }
 
         trustStore.markSasVerified(

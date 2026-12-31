@@ -18,7 +18,8 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
  * کنترل کامل دارد، اما تضمین سخت‌افزاری در برابر خرابی دیسک، کش حافظه فلش یا سیستم‌عامل آسیب‌دیده ایجاد نمی‌کند.
  */
 class DurableWalSQLiteOpenHelperFactory(
-    private val delegateFactory: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory()
+    private val delegateFactory: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory(),
+    private val failClosedOnCorruption: Boolean = false
 ) : SupportSQLiteOpenHelper.Factory {
 
     override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
@@ -49,6 +50,12 @@ class DurableWalSQLiteOpenHelperFactory(
             }
 
             override fun onCorruption(db: SupportSQLiteDatabase) {
+                if (failClosedOnCorruption) {
+                    // Preserve persisted Raft vote/term/log files rather than deleting them silently (§5.2).
+                    throw android.database.sqlite.SQLiteDatabaseCorruptException(
+                        "Database corruption detected in '${db.path ?: "unknown"}'; refusing destructive wipe."
+                    )
+                }
                 delegateCallback.onCorruption(db)
             }
         }

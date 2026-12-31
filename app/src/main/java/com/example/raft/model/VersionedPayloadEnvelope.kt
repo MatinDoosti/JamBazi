@@ -37,6 +37,7 @@ data class VersionedPayloadEnvelope(
         const val CONTENT_TYPE_TEXT_COMMAND: String = "raft/command-utf8"
         const val CONTENT_TYPE_CONFIGURATION: String = "raft/cluster-config"
         const val CONTENT_TYPE_GOVERNANCE_COMMAND: String = "jambazi/governance-cmd"
+        const val CONTENT_TYPE_GAME_COMMAND: String = "jambazi/game-cmd"
 
         fun noOp(): VersionedPayloadEnvelope = VersionedPayloadEnvelope(
             schemaVersion = 1,
@@ -59,7 +60,10 @@ data class VersionedPayloadEnvelope(
 /**
  * خطای صریح رمزگشایی پاکت باینری (جادوی نامعتبر، نسخه ناشناخته یا بایت ناقص/مخدوش).
  */
-class PayloadEnvelopeCodecException(message: String) : IllegalArgumentException(message)
+class PayloadEnvelopeCodecException(
+    message: String,
+    cause: Throwable? = null
+) : IllegalArgumentException(message, cause)
 
 /**
  * کدگذار/رمزگشای باینری صریح و قطعی برای [VersionedPayloadEnvelope].

@@ -30,6 +30,19 @@ class RoomGovernanceStateMachine(
 
     fun transitionHistory(): List<GovernanceTransitionRecord> = transitions.toList()
 
+    /**
+     * اگر ایجاد نشست بازی (مثلاً به‌دلیل تنظیمات نامعتبر یا پلاگین غیرموتوری) شکست بخورد،
+     * اتاق را از حالت `IN_MATCH` به `LOBBY` برمی‌گرداند تا هرگز قفل نشود.
+     */
+    internal fun revertToLobbyOnSessionStartFailure() {
+        if (state.phase == RoomPhase.IN_MATCH) {
+            state = state.copy(
+                phase = RoomPhase.LOBBY,
+                readyLockState = ReadyLockState.UNLOCKED
+            )
+        }
+    }
+
     override fun apply(entry: RaftLogEntry) {
         if (entry.type != RaftLogEntryType.COMMAND) return
         if (entry.envelope.contentType != VersionedPayloadEnvelope.CONTENT_TYPE_GOVERNANCE_COMMAND) return
@@ -42,7 +55,12 @@ class RoomGovernanceStateMachine(
         }
 
         val command = RoomGovernanceCodec.decodeFromEnvelope(entry.envelope)
-        val (nextState, outcome) = reduce(state, command)
+        val (nextState, outcome) = reduce(
+            current = state,
+            command = command,
+            originPeerId = entry.originPeerId,
+            consensusLogicalMs = entry.consensusLogicalMs
+        )
         state = nextState
 
         val record = GovernanceTransitionRecord(
@@ -61,8 +79,16 @@ class RoomGovernanceStateMachine(
      */
     fun reduce(
         current: RoomState,
-        command: RoomGovernanceCommand
+        command: RoomGovernanceCommand,
+        originPeerId: String? = null,
+        consensusLogicalMs: Long = 0L
     ): Pair<RoomState, GovernanceTransitionOutcome> {
+        if (originPeerId != null) {
+            val authError = verifyOriginAuthorization(current, command, originPeerId)
+            if (authError != null) {
+                return current to GovernanceTransitionOutcome.Rejected(authError)
+            }
+        }
         return when (command) {
             is RoomGovernanceCommand.CreateRoom -> handleCreateRoom(current, command)
             is RoomGovernanceCommand.JoinRoom -> handleJoinRoom(current, command)
@@ -74,10 +100,77 @@ class RoomGovernanceStateMachine(
             is RoomGovernanceCommand.SetPlayerReady -> handleSetPlayerReady(current, command)
             is RoomGovernanceCommand.StartMatch -> handleStartMatch(current, command)
             is RoomGovernanceCommand.TransferHumanHost -> handleTransferHumanHost(current, command)
-            is RoomGovernanceCommand.ProposeEarlyTermination -> handleProposeEarlyTermination(current, command)
-            is RoomGovernanceCommand.CastEarlyTerminationVote -> handleCastEarlyTerminationVote(current, command)
-            is RoomGovernanceCommand.ResolveEarlyTerminationTimeout -> handleResolveEarlyTerminationTimeout(current, command)
+            is RoomGovernanceCommand.ProposeEarlyTermination -> handleProposeEarlyTermination(current, command, consensusLogicalMs, originPeerId)
+            is RoomGovernanceCommand.CastEarlyTerminationVote -> handleCastEarlyTerminationVote(current, command, consensusLogicalMs, originPeerId)
+            is RoomGovernanceCommand.ResolveEarlyTerminationTimeout -> handleResolveEarlyTerminationTimeout(current, command, consensusLogicalMs, originPeerId)
+            is RoomGovernanceCommand.CompleteMatch -> handleCompleteMatch(current, command)
         }
+    }
+
+    private fun matchesOrigin(participant: RoomParticipant, originPeerId: String): Boolean =
+        participant.nodeId.value == originPeerId || participant.playerId.value == originPeerId
+
+    private fun verifyOriginAuthorization(
+        current: RoomState,
+        command: RoomGovernanceCommand,
+        originPeerId: String
+    ): String? = when (command) {
+        is RoomGovernanceCommand.CreateRoom ->
+            if (originPeerId == command.creatorNodeId.value || originPeerId == command.creatorPlayerId.value) null
+            else "ORIGIN_PEER_MISMATCH"
+        is RoomGovernanceCommand.JoinRoom ->
+            if (originPeerId == command.nodeId.value || originPeerId == command.playerId.value) null
+            else "ORIGIN_PEER_MISMATCH"
+        is RoomGovernanceCommand.ReconnectPlayer ->
+            if (originPeerId == command.nodeId.value || originPeerId == command.playerId.value) null
+            else "ORIGIN_PEER_MISMATCH"
+        is RoomGovernanceCommand.LeaveRoom -> {
+            val target = current.participants[command.playerId]
+            if (target != null && !matchesOrigin(target, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.SetPlayerReady -> {
+            val target = current.participants[command.playerId]
+            if (target != null && !matchesOrigin(target, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.KickPlayer -> {
+            val actor = current.participants[command.actorPlayerId]
+            if (actor != null && !matchesOrigin(actor, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.UpdateLobbySettings -> {
+            val actor = current.participants[command.actorPlayerId]
+            if (actor != null && !matchesOrigin(actor, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.StartMatch -> {
+            val actor = current.participants[command.actorPlayerId]
+            if (actor != null && !matchesOrigin(actor, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.TransferHumanHost -> {
+            val actor = current.participants[command.actorPlayerId]
+            if (actor != null && !matchesOrigin(actor, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.ProposeEarlyTermination -> {
+            val proposer = current.participants[command.proposerPlayerId]
+            if (proposer != null && !matchesOrigin(proposer, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.CastEarlyTerminationVote -> {
+            val voter = current.participants[command.voterPlayerId]
+            if (voter != null && !matchesOrigin(voter, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+        }
+        is RoomGovernanceCommand.MarkPlayerDisconnected ->
+            if (current.activeParticipants.any { matchesOrigin(it, originPeerId) }) null
+            else "ORIGIN_NOT_ACTIVE_PARTICIPANT"
+        is RoomGovernanceCommand.ResolveEarlyTerminationTimeout ->
+            if (current.activeParticipants.any { matchesOrigin(it, originPeerId) }) null
+            else "ORIGIN_NOT_ACTIVE_PARTICIPANT"
+        is RoomGovernanceCommand.CompleteMatch ->
+            if (current.participants.values.any { it.occupiesSeat && matchesOrigin(it, originPeerId) }) null
+            else "ORIGIN_NOT_SEATED_PARTICIPANT"
+    }
+
+    private fun saturatingAdd(a: Long, b: Long): Long {
+        if (b > 0L && a > Long.MAX_VALUE - b) return Long.MAX_VALUE
+        if (b < 0L && a < Long.MIN_VALUE - b) return Long.MIN_VALUE
+        return a + b
     }
 
     private fun handleCreateRoom(
@@ -146,14 +239,19 @@ class RoomGovernanceStateMachine(
         if (occupiedCount >= effectiveCap) {
             return current to GovernanceTransitionOutcome.Rejected("ROOM_CAPACITY_REACHED")
         }
+        // Prevent vote stuffing / Sybil seats by enforcing unique nodeId among seated players.
+        if (current.seatedParticipants.any { it.playerId != cmd.playerId && it.nodeId == cmd.nodeId }) {
+            return current to GovernanceTransitionOutcome.Rejected("NODE_ALREADY_SEATED")
+        }
 
         // پیوستن بازیکن جدید در لابی قفل آمادگی را باز و آمادگی‌ها را بازنشانی می‌کند تا شروع مسابقه‌ای مسابقه‌وار نشود
         val updatedParticipants = LinkedHashMap<PlayerId, RoomParticipant>()
         for ((pid, p) in current.participants) {
             updatedParticipants[pid] = p.copy(isReady = false)
         }
-        val joinOrder = existing?.joinOrder ?: current.nextJoinOrder
-        val nextJoinOrder = if (existing != null) current.nextJoinOrder else current.nextJoinOrder + 1L
+        // Assign a fresh joinOrder on rejoin after LEFT so returning players never jump the host queue.
+        val joinOrder = current.nextJoinOrder
+        val nextJoinOrder = current.nextJoinOrder + 1L
         updatedParticipants[cmd.playerId] = RoomParticipant(
             playerId = cmd.playerId,
             nodeId = cmd.nodeId,
@@ -190,7 +288,11 @@ class RoomGovernanceStateMachine(
         if (existing.status == ParticipantStatus.KICKED || existing.status == ParticipantStatus.LEFT) {
             return current to GovernanceTransitionOutcome.Rejected("PLAYER_PERMANENTLY_ABSENT")
         }
-        if (existing.status == ParticipantStatus.ACTIVE && existing.nodeId == cmd.nodeId) {
+        // Prevent hijacking a DISCONNECTED seat from an unrelated nodeId.
+        if (existing.nodeId != cmd.nodeId) {
+            return current to GovernanceTransitionOutcome.Rejected("RECONNECT_NODE_ID_MISMATCH")
+        }
+        if (existing.status == ParticipantStatus.ACTIVE) {
             return current to GovernanceTransitionOutcome.Applied("PLAYER_ALREADY_CONNECTED:${cmd.playerId.value}")
         }
 
@@ -438,7 +540,9 @@ class RoomGovernanceStateMachine(
 
     private fun handleProposeEarlyTermination(
         current: RoomState,
-        cmd: RoomGovernanceCommand.ProposeEarlyTermination
+        cmd: RoomGovernanceCommand.ProposeEarlyTermination,
+        consensusLogicalMs: Long,
+        originPeerId: String?
     ): Pair<RoomState, GovernanceTransitionOutcome> {
         if (current.phase != RoomPhase.IN_MATCH) {
             return current to GovernanceTransitionOutcome.Rejected("EARLY_TERMINATION_ONLY_IN_MATCH")
@@ -450,22 +554,23 @@ class RoomGovernanceStateMachine(
         if (proposer == null || !proposer.isActive) {
             return current to GovernanceTransitionOutcome.Rejected("PROPOSER_NOT_ACTIVE")
         }
+        val nowMs = if (originPeerId != null && consensusLogicalMs > 0L) consensusLogicalMs else cmd.nowLogicalMs.coerceAtLeast(0L)
         val existingVote = current.activeVote
         if (existingVote != null && existingVote.isOpen) {
-            if (cmd.nowLogicalMs < existingVote.expiresAtLogicalMs) {
+            if (nowMs < existingVote.expiresAtLogicalMs) {
                 return current to GovernanceTransitionOutcome.Rejected("VOTE_ALREADY_OPEN")
             }
             // انقضای رأی‌گیری قبلی پیش از ارزیابی دوره انتظار
             val expired = existingVote.copy(resolution = VoteResolution.EXPIRED_TIMEOUT)
-            val cooldownEnd = existingVote.expiresAtLogicalMs + RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS
+            val cooldownEnd = saturatingAdd(existingVote.expiresAtLogicalMs, RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS)
             val afterExpiry = current.copy(
                 activeVote = null,
                 lastCompletedVote = expired,
                 nextEarlyTerminationAllowedAtMs = cooldownEnd
             )
-            return handleProposeEarlyTermination(afterExpiry, cmd)
+            return handleProposeEarlyTermination(afterExpiry, cmd, consensusLogicalMs, originPeerId)
         }
-        if (cmd.nowLogicalMs < current.nextEarlyTerminationAllowedAtMs) {
+        if (nowMs < current.nextEarlyTerminationAllowedAtMs) {
             return current to GovernanceTransitionOutcome.Rejected("EARLY_TERMINATION_COOLDOWN_ACTIVE")
         }
 
@@ -477,18 +582,20 @@ class RoomGovernanceStateMachine(
         val initialVote = EarlyTerminationVoteState(
             voteId = cmd.voteId,
             proposedBy = cmd.proposerPlayerId,
-            startedAtLogicalMs = cmd.nowLogicalMs,
-            expiresAtLogicalMs = cmd.nowLogicalMs + RoomGovernanceConstants.EARLY_TERMINATION_VOTE_DURATION_MS,
+            startedAtLogicalMs = nowMs,
+            expiresAtLogicalMs = saturatingAdd(nowMs, RoomGovernanceConstants.EARLY_TERMINATION_VOTE_DURATION_MS),
             eligibleVoters = electorate,
             votes = linkedMapOf(cmd.proposerPlayerId to true),
             resolution = VoteResolution.OPEN
         )
-        return evaluateVoteState(current, initialVote, cmd.nowLogicalMs, "EARLY_TERMINATION_PROPOSED:${cmd.voteId}")
+        return evaluateVoteState(current, initialVote, nowMs, "EARLY_TERMINATION_PROPOSED:${cmd.voteId}")
     }
 
     private fun handleCastEarlyTerminationVote(
         current: RoomState,
-        cmd: RoomGovernanceCommand.CastEarlyTerminationVote
+        cmd: RoomGovernanceCommand.CastEarlyTerminationVote,
+        consensusLogicalMs: Long,
+        originPeerId: String?
     ): Pair<RoomState, GovernanceTransitionOutcome> {
         if (current.phase != RoomPhase.IN_MATCH) {
             return current to GovernanceTransitionOutcome.Rejected("EARLY_TERMINATION_ONLY_IN_MATCH")
@@ -497,12 +604,13 @@ class RoomGovernanceStateMachine(
         if (vote == null || !vote.isOpen || vote.voteId != cmd.voteId) {
             return current to GovernanceTransitionOutcome.Rejected("NO_MATCHING_OPEN_VOTE")
         }
-        if (cmd.nowLogicalMs >= vote.expiresAtLogicalMs) {
+        val nowMs = if (originPeerId != null && consensusLogicalMs > 0L) consensusLogicalMs else cmd.nowLogicalMs.coerceAtLeast(0L)
+        if (nowMs >= vote.expiresAtLogicalMs) {
             val expired = vote.copy(resolution = VoteResolution.EXPIRED_TIMEOUT)
             val next = current.copy(
                 activeVote = null,
                 lastCompletedVote = expired,
-                nextEarlyTerminationAllowedAtMs = vote.expiresAtLogicalMs + RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS
+                nextEarlyTerminationAllowedAtMs = saturatingAdd(vote.expiresAtLogicalMs, RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS)
             )
             return next to GovernanceTransitionOutcome.Rejected("VOTE_EXPIRED")
         }
@@ -520,29 +628,64 @@ class RoomGovernanceStateMachine(
         return evaluateVoteState(
             current = current,
             vote = updatedVote,
-            nowLogicalMs = cmd.nowLogicalMs,
+            nowLogicalMs = nowMs,
             baseSummary = "VOTE_CAST:${cmd.voterPlayerId.value}=${cmd.approve}"
         )
     }
 
     private fun handleResolveEarlyTerminationTimeout(
         current: RoomState,
-        cmd: RoomGovernanceCommand.ResolveEarlyTerminationTimeout
+        cmd: RoomGovernanceCommand.ResolveEarlyTerminationTimeout,
+        consensusLogicalMs: Long,
+        originPeerId: String?
     ): Pair<RoomState, GovernanceTransitionOutcome> {
+        if (originPeerId != null && current.activeParticipants.none { matchesOrigin(it, originPeerId) }) {
+            return current to GovernanceTransitionOutcome.Rejected("ORIGIN_NOT_ACTIVE_PARTICIPANT")
+        }
         val vote = current.activeVote
         if (vote == null || !vote.isOpen || vote.voteId != cmd.voteId) {
             return current to GovernanceTransitionOutcome.Rejected("NO_MATCHING_OPEN_VOTE")
         }
-        if (cmd.nowLogicalMs < vote.expiresAtLogicalMs) {
+        val nowMs = if (originPeerId != null && consensusLogicalMs > 0L) consensusLogicalMs else cmd.nowLogicalMs.coerceAtLeast(0L)
+        if (nowMs < vote.expiresAtLogicalMs) {
             return current to GovernanceTransitionOutcome.Rejected("VOTE_NOT_YET_EXPIRED")
         }
         val expired = vote.copy(resolution = VoteResolution.EXPIRED_TIMEOUT)
         val next = current.copy(
             activeVote = null,
             lastCompletedVote = expired,
-            nextEarlyTerminationAllowedAtMs = vote.expiresAtLogicalMs + RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS
+            nextEarlyTerminationAllowedAtMs = saturatingAdd(vote.expiresAtLogicalMs, RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS)
         )
         return next to GovernanceTransitionOutcome.Applied("VOTE_EXPIRED:${cmd.voteId}")
+    }
+
+    private fun handleCompleteMatch(
+        current: RoomState,
+        cmd: RoomGovernanceCommand.CompleteMatch
+    ): Pair<RoomState, GovernanceTransitionOutcome> {
+        if (current.phase != RoomPhase.IN_MATCH) {
+            return current to GovernanceTransitionOutcome.Rejected("COMPLETE_MATCH_ONLY_IN_MATCH")
+        }
+        val settings = current.settings
+            ?: return current to GovernanceTransitionOutcome.Rejected("MISSING_SETTINGS")
+        if (cmd.gameId.isBlank() || settings.selectedGameId != cmd.gameId) {
+            return current to GovernanceTransitionOutcome.Rejected("GAME_ID_MISMATCH")
+        }
+
+        val resetReady = LinkedHashMap<PlayerId, RoomParticipant>()
+        for ((pid, p) in current.participants) {
+            resetReady[pid] = p.copy(isReady = false)
+        }
+        val cancelledVote = current.activeVote?.copy(resolution = VoteResolution.CANCELLED_NO_MATCH)
+        val next = current.copy(
+            phase = RoomPhase.LOBBY,
+            participants = resetReady,
+            readyLockState = ReadyLockState.UNLOCKED,
+            activeVote = null,
+            lastCompletedVote = cancelledVote ?: current.lastCompletedVote,
+            completedMatchCount = current.completedMatchCount + 1
+        )
+        return next to GovernanceTransitionOutcome.Applied("MATCH_COMPLETED:${cmd.gameId}")
     }
 
     /**
@@ -667,7 +810,7 @@ class RoomGovernanceStateMachine(
                 val next = current.copy(
                     activeVote = null,
                     lastCompletedVote = failed,
-                    nextEarlyTerminationAllowedAtMs = cooldownBase + RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS
+                    nextEarlyTerminationAllowedAtMs = saturatingAdd(cooldownBase, RoomGovernanceConstants.EARLY_TERMINATION_COOLDOWN_MS)
                 )
                 next to GovernanceTransitionOutcome.Applied("$baseSummary:EARLY_TERMINATION_REJECTED")
             }

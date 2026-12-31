@@ -51,8 +51,23 @@ interface RaftStorageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveSnapshotMetadata(entity: RaftSnapshotMetadataEntity)
 
+    @Query("SELECT log_index FROM raft_log_entries WHERE action_id = :actionId ORDER BY log_index ASC LIMIT 1")
+    fun findFirstIndexByActionId(actionId: String): Long?
+
+    @Query("SELECT log_index FROM raft_log_entries WHERE term = :term AND log_index >= :fromIndexInclusive ORDER BY log_index ASC LIMIT 1")
+    fun findFirstIndexOfTerm(term: Long, fromIndexInclusive: Long): Long?
+
+    @Query("SELECT log_index FROM raft_log_entries WHERE term = :term AND log_index >= :fromIndexInclusive ORDER BY log_index DESC LIMIT 1")
+    fun findLastIndexOfTerm(term: Long, fromIndexInclusive: Long): Long?
+
+    @Query("SELECT * FROM raft_log_entries WHERE entry_type = :entryType AND log_index >= :fromIndexInclusive ORDER BY log_index ASC")
+    fun loadEntriesByType(entryType: String, fromIndexInclusive: Long): List<RaftLogEntryEntity>
+
     @Query("SELECT action_id FROM raft_applied_actions")
     fun loadAppliedActionIds(): List<String>
+
+    @Query("SELECT 1 FROM raft_applied_actions WHERE action_id = :actionId LIMIT 1")
+    fun isActionAppliedMarker(actionId: String): Int?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertAppliedAction(entity: RaftAppliedActionEntity)
