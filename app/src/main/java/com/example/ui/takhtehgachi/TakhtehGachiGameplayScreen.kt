@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -159,6 +160,19 @@ fun TakhtehGachiGameplayScreen(
         }
     }
 
+    val isTeamPassAndPlay = state.config.mode == com.example.game.takhtehgachi.TakhtehGachiMode.TEAM_PASS_AND_PLAY
+    val urgencyPulse = com.example.ui.components.rememberTimerUrgencyPulse(
+        phaseInstanceKey = "${state.matchId}:t${state.turnNumber}:${state.phase}",
+        baseRemainingMs = if (state.phase == TakhtehGachiPhase.DRAWING || state.phase == TakhtehGachiPhase.STEAL_WINDOW) {
+            remainingMs
+        } else {
+            null
+        },
+        totalDurationMs = if (state.phase == TakhtehGachiPhase.STEAL_WINDOW) 10_000L else state.drawDurationEffectiveMs,
+        isActive = state.phase == TakhtehGachiPhase.DRAWING || state.phase == TakhtehGachiPhase.STEAL_WINDOW,
+        soundEffectsEnabled = false
+    )
+
     val surfaceTheme = if (boardTheme == TakhtehGachiBoardTheme.GREEN) {
         GameSurfaceTheme.CHALKBOARD_GREEN
     } else {
@@ -178,7 +192,10 @@ fun TakhtehGachiGameplayScreen(
             TakhtehGachiTopBar(
                 state = state,
                 remainingSec = remainingSec,
+                urgencyScale = urgencyPulse.pulseScale.value,
                 boardTheme = boardTheme,
+                isEmoteStripOpen = isEmoteStripOpen,
+                onToggleEmoteStrip = { isEmoteStripOpen = !isEmoteStripOpen },
                 onToggleTheme = {
                     boardTheme = if (boardTheme == TakhtehGachiBoardTheme.GREEN) {
                         TakhtehGachiBoardTheme.BLACK
@@ -232,6 +249,16 @@ fun TakhtehGachiGameplayScreen(
                             canSwap = isDrawer && state.canSwapWord(),
                             isStealWindow = state.phase == TakhtehGachiPhase.STEAL_WINDOW,
                             stealTeamTitle = state.stealTeamIndex?.let { TakhtehGachiTeam.fromIndex(it).titleFa },
+                            hintLetterBanner = if (state.phase == TakhtehGachiPhase.DRAWING && remainingSec <= 30) {
+                                val firstLetter = (localActiveWord?.textFa ?: state.activeWordPlaintextLocalOnly)
+                                    .trim()
+                                    .firstOrNull()
+                                if (!isDrawer && firstLetter != null) {
+                                    "راهنمای ۳۰ث: شروع با «$firstLetter»"
+                                } else {
+                                    "۳۰ ثانیه پایانی — راهنمای حرف اول فعال است"
+                                }
+                            } else null,
                             onSwap = actions.onSwapWord
                         )
                     }
@@ -273,6 +300,7 @@ fun TakhtehGachiGameplayScreen(
                             } else if (state.config.mode.isTeamMode) {
                                 TeamModeActionControls(
                                     isDrawer = isDrawer,
+                                    isTeamPassAndPlay = isTeamPassAndPlay,
                                     cheatVotes = state.cheatVotesByPlayer.size,
                                     cheatThreshold = state.cheatVoteThreshold(),
                                     onTeamGuessed = { actions.onMarkTeamResult(true, false) },
@@ -316,9 +344,14 @@ fun TakhtehGachiGameplayScreen(
                         }
                     } else {
                         wordBanner()
-                        boardContent(Modifier.weight(0.55f).fillMaxWidth())
-                        Box(modifier = Modifier.weight(0.45f).fillMaxWidth()) {
+                        if (state.config.mode.isTeamMode) {
+                            boardContent(Modifier.weight(1f).fillMaxWidth())
                             controlsContent()
+                        } else {
+                            boardContent(Modifier.weight(0.60f).fillMaxWidth())
+                            Box(modifier = Modifier.weight(0.40f).fillMaxWidth()) {
+                                controlsContent()
+                            }
                         }
                     }
                 }
@@ -368,19 +401,11 @@ fun TakhtehGachiGameplayScreen(
             localPlayerId = localPlayerId,
             seatOrder = state.seatOrder,
             isStripOpen = isEmoteStripOpen,
-            onDismissStrip = { isEmoteStripOpen = false }
+            onDismissStrip = { isEmoteStripOpen = false },
+            topClearance = 68.dp,
+            bottomStripClearance = 196.dp,
+            bottomBubbleClearance = 202.dp
         )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(8.dp)
-        ) {
-            TabletopEmoteTriggerButton(
-                isOpen = isEmoteStripOpen,
-                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
-                compact = true
-            )
-        }
         }
     }
 }
@@ -389,37 +414,67 @@ fun TakhtehGachiGameplayScreen(
 private fun TakhtehGachiTopBar(
     state: TakhtehGachiState,
     remainingSec: Int,
+    urgencyScale: Float,
     boardTheme: TakhtehGachiBoardTheme,
+    isEmoteStripOpen: Boolean,
+    onToggleEmoteStrip: () -> Unit,
     onToggleTheme: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xCC1E1914),
+        color = Color(0xE01A1511),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x33FDE68A)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = "نوبت ${PersianDigits.format(state.turnNumber)} از ${PersianDigits.format(state.totalTurnsPlanned)}",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFFDE68A)
                 )
                 if (state.config.mode.isTeamMode) {
-                    Text(
-                        text = "آبی ${PersianDigits.format(state.teamScores[0] ?: 0)}  |  طلایی ${PersianDigits.format(state.teamScores[1] ?: 0)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFD6C7B2)
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = Color(0xFF1E3A8A)
+                        ) {
+                            Text(
+                                text = "آبی ${PersianDigits.format(state.teamScores[0] ?: 0)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFDBEAFE),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = Color(0xFF78350F)
+                        ) {
+                            Text(
+                                text = "طلایی ${PersianDigits.format(state.teamScores[1] ?: 0)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFEF3C7),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 } else {
                     Text(
                         text = "نقاش: ${state.displayNames[state.drawerPlayerId] ?: "—"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFD6C7B2)
+                        color = Color(0xFFF3E8D2)
                     )
                 }
             }
@@ -428,18 +483,31 @@ private fun TakhtehGachiTopBar(
                     shape = RoundedCornerShape(10.dp),
                     color = if (remainingSec <= 10 && state.phase != TakhtehGachiPhase.TURN_RESULTS) {
                         Color(0xFFB91C1C)
+                    } else if (remainingSec <= 30 && state.phase == TakhtehGachiPhase.DRAWING) {
+                        Color(0xFFB45309)
                     } else {
-                        Color(0xFF2E5C3F)
-                    }
+                        Color(0xFF1D6B3F)
+                    },
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = urgencyScale
+                            scaleY = urgencyScale
+                        }
+                        .testTag("takhteh_gachi_timer_pill")
                 ) {
                     Text(
                         text = "${PersianDigits.format(remainingSec)}ث",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Black,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
+                TabletopEmoteTriggerButton(
+                    isOpen = isEmoteStripOpen,
+                    onToggle = onToggleEmoteStrip,
+                    compact = true
+                )
                 IconButton(onClick = onToggleTheme, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Palette,
@@ -552,6 +620,7 @@ private fun MaskedWordHeaderBanner(
     canSwap: Boolean,
     isStealWindow: Boolean,
     stealTeamTitle: String?,
+    hintLetterBanner: String? = null,
     onSwap: () -> Unit
 ) {
     Surface(
@@ -581,6 +650,15 @@ private fun MaskedWordHeaderBanner(
                     color = Color.White,
                     modifier = Modifier.testTag("takhteh_gachi_word_banner")
                 )
+                if (!hintLetterBanner.isNullOrBlank() && !isStealWindow) {
+                    Text(
+                        text = hintLetterBanner,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFDBA74),
+                        modifier = Modifier.testTag("takhteh_gachi_30s_hint")
+                    )
+                }
             }
             if (canSwap && !isStealWindow) {
                 OutlinedButton(
@@ -641,13 +719,14 @@ private fun StealWindowControls(
 @Composable
 private fun TeamModeActionControls(
     isDrawer: Boolean,
+    isTeamPassAndPlay: Boolean = false,
     cheatVotes: Int,
     cheatThreshold: Int,
     onTeamGuessed: () -> Unit,
     onPassToSteal: () -> Unit,
     onCheatVote: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onTeamGuessed,
@@ -681,6 +760,26 @@ private fun TeamModeActionControls(
                 ) {
                     Text("رد به سرقت", color = Color(0xFFFDE68A), style = MaterialTheme.typography.labelMedium)
                 }
+            }
+        }
+        if (isTeamPassAndPlay) {
+            OutlinedButton(
+                onClick = onCheatVote,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .testTag("takhteh_gachi_pnp_cheat_btn"),
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x88FCA5A5))
+            ) {
+                Icon(Icons.Rounded.Report, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFFFCA5A5))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "تقلب / ابطال نوبت",
+                    color = Color(0xFFFCA5A5),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

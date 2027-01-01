@@ -265,7 +265,7 @@ class ChessUiRobolectricTest {
         composeRule.onNodeWithTag("chess_undo_button").assertIsDisplayed()
         composeRule.onNodeWithTag("chess_offer_draw_button").assertIsDisplayed()
         composeRule.onNodeWithTag("chess_resign_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("chess_settings_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("chess_topbar_settings_button").assertIsDisplayed()
     }
 
     @Test
@@ -320,7 +320,7 @@ class ChessUiRobolectricTest {
         composeRule.onNodeWithTag("chess_undo_button").assertIsDisplayed()
         composeRule.onNodeWithTag("chess_offer_draw_button").assertIsDisplayed()
         composeRule.onNodeWithTag("chess_resign_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("chess_settings_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("chess_topbar_settings_button").assertIsDisplayed()
     }
 
     @Test

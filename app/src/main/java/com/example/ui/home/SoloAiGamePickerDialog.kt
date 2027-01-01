@@ -146,7 +146,7 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
     ),
     SoloAiGameOption(
         gameId = TajerShahrConstants.GAME_ID,
-        titleFa = "مونوپولی",
+        titleFa = "تاجر شهر",
         playerCountFa = "۲ تا ۴ نفره",
         descriptionFa = "خرید شهرهای ایران، ساخت کاروانسرا و رقابت اقتصادی با ربات",
         icon = Icons.Filled.LocationCity

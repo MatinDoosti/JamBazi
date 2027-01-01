@@ -41,8 +41,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
+import com.example.domain.model.CardBackStyle
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.game.dastehjoor.DastehJoorCardInstance
+import com.example.ui.carddeck.CardBackPatternCanvas
 import com.example.ui.components.LocalJamBaziTableVisualPrefs
 
 /**
@@ -60,17 +62,19 @@ fun DastehJoorCardView(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val largeCardMode = LocalJamBaziTableVisualPrefs.current.largeCardMode
     val accent = Color(instance.card.colorHex or 0xFF000000L)
     val liftY = if (isSelected) -14f else 0f
     val borderColor = when {
         isSelected -> Color(0xFFFDE68A)
         else -> Color(0xFFFFFBEB).copy(alpha = 0.9f)
     }
-    val borderWidth = if (isSelected) 3.dp else 1.8.dp
+    val borderWidth = if (isSelected) 3.dp else if (largeCardMode) 2.2.dp else 1.8.dp
+    val cardAspect = if (largeCardMode) 0.68f else 0.74f
 
     Surface(
         modifier = modifier
-            .aspectRatio(0.74f)
+            .aspectRatio(cardAspect)
             .graphicsLayer {
                 translationY = liftY
                 shadowElevation = if (isSelected) 22f else 9f
@@ -117,14 +121,27 @@ fun DastehJoorCardView(
                 }
                 .padding(horizontal = 6.dp, vertical = 7.dp)
         ) {
-            // شماره ریز گوشه (بدون اشاره به کامل بودن دسته)
-            Text(
-                text = PersianDigits.format(instance.card.variantIndex + 1),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black,
-                color = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.align(Alignment.TopStart)
-            )
+            // نشانگر ۴‌نقطه‌ای ثابت عضویت در دسته (بدون اشاره به تعداد کارت هم‌دسته در دست!)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 1.dp)
+            ) {
+                repeat(4) { pip ->
+                    val isThisVariant = pip == instance.card.variantIndex
+                    Box(
+                        modifier = Modifier
+                            .size(if (isThisVariant) 5.5.dp else 4.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isThisVariant) Color(0xFFFFFBEB)
+                                else Color.White.copy(alpha = 0.34f)
+                            )
+                    )
+                }
+            }
 
             // نشان قفل فقط برای کارت تازه‌دریافت‌شده (قانون ضد پینگ‌پنگ)
             if (isAntiPingPongLocked) {
@@ -148,16 +165,20 @@ fun DastehJoorCardView(
                     .align(Alignment.Center)
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 DastehJoorCategoryEmblem(
                     iconKey = instance.card.iconKey,
                     tint = Color(0xFFFFFBEB),
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(if (largeCardMode) 42.dp else 36.dp)
                 )
                 Text(
                     text = instance.card.titleFa,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (largeCardMode) {
+                        MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 18.sp)
+                    } else {
+                        MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 16.sp)
+                    },
                     fontWeight = FontWeight.Black,
                     color = Color(0xFFFFFBEB),
                     textAlign = TextAlign.Center,
@@ -168,20 +189,23 @@ fun DastehJoorCardView(
 
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = Color.Black.copy(alpha = 0.24f),
+                color = Color.Black.copy(alpha = 0.28f),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
             ) {
                 Text(
                     text = instance.card.categoryTitleFa,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (largeCardMode) 9.8.sp else 9.sp,
+                        lineHeight = if (largeCardMode) 11.5.sp else 10.5.sp
+                    ),
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFFFFBEB).copy(alpha = 0.92f),
+                    color = Color(0xFFFFFBEB).copy(alpha = 0.94f),
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
                 )
             }
         }
@@ -198,40 +222,24 @@ fun DastehJoorCardBack(
     sizeHeight: Dp = 62.dp
 ) {
     val backTheme = LocalJamBaziTableVisualPrefs.current.cardBackTheme
-    val (base, trim) = when (backTheme) {
-        GlobalCardBackTheme.CLASSIC_PERSIAN -> Color(0xFF7F1D1D) to Color(0xFFFCD34D)
-        GlobalCardBackTheme.PERSIAN_ROYAL_EMERALD -> Color(0xFF065F46) to Color(0xFFFDE68A)
-        GlobalCardBackTheme.ROYAL_GOLD -> Color(0xFF78350F) to Color(0xFFFDE68A)
-        GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> Color(0xFF1E293B) to Color(0xFFF59E0B)
-        GlobalCardBackTheme.CRIMSON_VELVET -> Color(0xFF0F766E) to Color(0xFFCCFBF1)
+    val cardBackStyle = when (backTheme) {
+        GlobalCardBackTheme.CLASSIC_PERSIAN -> CardBackStyle.CLASSIC_RED
+        GlobalCardBackTheme.PERSIAN_ROYAL_EMERALD -> CardBackStyle.PERSIAN_ROYAL_EMERALD
+        GlobalCardBackTheme.ROYAL_GOLD -> CardBackStyle.ROYAL_GOLD
+        GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> CardBackStyle.NAVY_SHAMSEH
+        GlobalCardBackTheme.CRIMSON_VELVET -> CardBackStyle.PERSIAN_TURQUOISE
     }
     Box(
         modifier = modifier
             .size(width = sizeWidth, height = sizeHeight)
             .clip(RoundedCornerShape(8.dp))
-            .background(base)
             .border(1.5.dp, Color(0xFFFFFBEB), RoundedCornerShape(8.dp))
-            .drawWithCache {
-                val inset = 4.dp.toPx()
-                val diamond = Path().apply {
-                    moveTo(size.width / 2f, inset * 1.6f)
-                    lineTo(size.width - inset * 1.6f, size.height / 2f)
-                    lineTo(size.width / 2f, size.height - inset * 1.6f)
-                    lineTo(inset * 1.6f, size.height / 2f)
-                    close()
-                }
-                onDrawBehind {
-                    drawRoundRect(
-                        color = trim.copy(alpha = 0.55f),
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                        cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-                        style = Stroke(1.2.dp.toPx())
-                    )
-                    drawPath(diamond, color = trim.copy(alpha = 0.35f))
-                }
-            }
-    )
+    ) {
+        CardBackPatternCanvas(
+            style = cardBackStyle,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
 /**

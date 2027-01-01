@@ -1,144 +1,249 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="320dp"
     android:height="200dp"
     android:viewportWidth="320"
     android:viewportHeight="200">
 
-    <!-- Deep Emerald Slap Felt Backdrop -->
-    <path android:pathData="M0,0 L320,0 L320,200 L0,200 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="160"
-                android:centerY="98"
-                android:gradientRadius="220">
-                <item android:color="#FF1E7E5C" android:offset="0.0" />
-                <item android:color="#FF0E4F39" android:offset="0.6" />
-                <item android:color="#FF06251A" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Warm Walnut Outer Frame (Layered Solid Bevel — no aapt:attr) -->
+    <path
+        android:pathData="M0,0 L320,0 L320,200 L0,200 Z"
+        android:fillColor="#FF3A1E0F" />
+    <path
+        android:pathData="M0,0 L320,0 L320,10 L0,10 Z"
+        android:fillColor="#FF5F361C" />
+    <path
+        android:pathData="M0,0 L10,0 L10,200 L0,200 Z"
+        android:fillColor="#FF542F18" />
+    <path
+        android:pathData="M0,190 L320,190 L320,200 L0,200 Z"
+        android:fillColor="#FF231107" />
+    <path
+        android:pathData="M310,0 L320,0 L320,200 L310,200 Z"
+        android:fillColor="#FF261208" />
 
-    <!-- Concentric Shockwave Guide Rings -->
+    <!-- Rich Emerald Parlor Felt with Overhead Warm Spotlight (Layered Solid Ovals) -->
     <path
-        android:pathData="M160,100 m-82,0 a82,82 0 1,0 164,0 a82,82 0 1,0 -164,0"
-        android:fillColor="#00000000"
-        android:strokeColor="#2AFDE68A"
-        android:strokeWidth="1.6" />
+        android:pathData="M10,10 L310,10 L310,190 L10,190 Z"
+        android:fillColor="#FF0A402E" />
     <path
-        android:pathData="M160,100 m-60,0 a60,60 0 1,0 120,0 a60,60 0 1,0 -120,0"
-        android:fillColor="#00000000"
-        android:strokeColor="#40F59E0B"
-        android:strokeWidth="2.2" />
+        android:pathData="M160,90 m-148,0 a148,92 0 1,0 296,0 a148,92 0 1,0 -296,0"
+        android:fillColor="#FF116145" />
     <path
-        android:pathData="M160,100 m-38,0 a38,38 0 1,0 76,0 a38,38 0 1,0 -76,0"
-        android:fillColor="#1FFBBF24"
-        android:strokeColor="#78FDE68A"
-        android:strokeWidth="1.5" />
+        android:pathData="M160,86 m-116,0 a116,74 0 1,0 232,0 a116,74 0 1,0 -232,0"
+        android:fillColor="#FF1B7B58" />
+    <path
+        android:pathData="M160,82 m-78,0 a78,52 0 1,0 156,0 a78,52 0 1,0 -156,0"
+        android:fillColor="#FF27966D" />
+    <path
+        android:pathData="M160,78 m-46,0 a46,32 0 1,0 92,0 a46,32 0 1,0 -92,0"
+        android:fillColor="#26A7F3D0" />
 
-    <!-- Ornate Double Gilded Table Border -->
+    <!-- Subtle Corner Vignette Wedges -->
     <path
-        android:pathData="M12,12 L308,12 L308,188 L12,188 Z"
-        android:fillColor="#00000000"
-        android:strokeColor="#66F59E0B"
-        android:strokeWidth="2" />
+        android:pathData="M10,10 L76,10 L10,70 Z"
+        android:fillColor="#38000000" />
     <path
-        android:pathData="M18,18 L302,18 L302,182 L18,182 Z"
-        android:fillColor="#00000000"
-        android:strokeColor="#30FDE68A"
-        android:strokeWidth="1" />
+        android:pathData="M310,10 L244,10 L310,70 Z"
+        android:fillColor="#38000000" />
+    <path
+        android:pathData="M10,190 L88,190 L10,124 Z"
+        android:fillColor="#48000000" />
+    <path
+        android:pathData="M310,190 L232,190 L310,124 Z"
+        android:fillColor="#48000000" />
 
-    <!-- Fanned Jewel Category Card Left (Amber) -->
+    <!-- Concentric Brass Shockwave Rings -->
+    <path
+        android:pathData="M160,100 m-92,0 a92,92 0 1,0 184,0 a92,92 0 1,0 -184,0"
+        android:fillColor="#00000000"
+        android:strokeColor="#38FDE68A"
+        android:strokeWidth="1.2" />
+    <path
+        android:pathData="M160,100 m-70,0 a70,70 0 1,0 140,0 a70,70 0 1,0 -140,0"
+        android:fillColor="#00000000"
+        android:strokeColor="#5EF59E0B"
+        android:strokeWidth="1.8" />
+    <path
+        android:pathData="M160,100 m-46,0 a46,46 0 1,0 92,0 a46,46 0 1,0 -92,0"
+        android:fillColor="#28FBBF24"
+        android:strokeColor="#99FDE68A"
+        android:strokeWidth="1.4" />
+
+    <!-- Ornate Double Gilded Frame + Corner Brackets -->
+    <path
+        android:pathData="M14,14 L306,14 L306,186 L14,186 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#B0D4A23A"
+        android:strokeWidth="1.8" />
+    <path
+        android:pathData="M20,20 L300,20 L300,180 L20,180 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#48FDE68A"
+        android:strokeWidth="0.9" />
+    <path
+        android:pathData="M14,32 L32,14 M288,14 L306,32 M14,168 L32,186 M288,186 L306,168"
+        android:strokeColor="#DDFDE68A"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+
+    <!-- Soft Grounded Contact Shadow Under Fanned Cards -->
+    <path
+        android:pathData="M160,148 m-88,0 a88,20 0 1,0 176,0 a88,20 0 1,0 -176,0"
+        android:fillColor="#55000000" />
+
+    <!-- Fanned Card 1 (Amber Gold) -->
     <group
         android:pivotX="132"
-        android:pivotY="142"
-        android:rotation="-22">
+        android:pivotY="146"
+        android:rotation="-26">
         <path
-            android:pathData="M96,52 L144,52 Q152,52 152,60 L152,130 Q152,138 144,138 L96,138 Q88,138 88,130 L88,60 Q88,52 96,52 Z"
-            android:fillColor="#FFD97706"
+            android:pathData="M94,54 L144,54 Q152,54 152,62 L152,134 Q152,142 144,142 L94,142 Q86,142 86,134 L86,62 Q86,54 94,54 Z"
+            android:fillColor="#44000000" />
+        <path
+            android:pathData="M92,50 L142,50 Q150,50 150,58 L150,130 Q150,138 142,138 L92,138 Q84,138 84,130 L84,58 Q84,50 92,50 Z"
+            android:fillColor="#FFD97706" />
+        <path
+            android:pathData="M92,50 L142,50 Q150,50 150,58 L150,86 L84,104 L84,58 Q84,50 92,50 Z"
+            android:fillColor="#FFFBBF24" />
+        <path
+            android:pathData="M84,116 L150,104 L150,130 Q150,138 142,138 L92,138 Q84,138 84,130 Z"
+            android:fillColor="#FFA14A0A" />
+        <path
+            android:pathData="M92,50 L142,50 Q150,50 150,58 L150,130 Q150,138 142,138 L92,138 Q84,138 84,130 L84,58 Q84,50 92,50 Z"
+            android:fillColor="#00000000"
             android:strokeColor="#FFFFFBEB"
-            android:strokeWidth="2.5" />
+            android:strokeWidth="2.4" />
         <path
-            android:pathData="M120,76 L133,95 L120,114 L107,95 Z"
-            android:fillColor="#99FFFBEB" />
+            android:pathData="M93,57 L141,57 Q144,57 144,60 L144,128 Q144,131 141,131 L93,131 Q90,131 90,128 L90,60 Q90,57 93,57 Z"
+            android:fillColor="#00000000"
+            android:strokeColor="#66FFFBEB"
+            android:strokeWidth="1" />
+        <path
+            android:pathData="M117,74 L131,94 L117,114 L103,94 Z"
+            android:fillColor="#EEFFFBEB" />
     </group>
 
-    <!-- Fanned Jewel Category Card Right (Crimson) -->
+    <!-- Fanned Card 4 (Ruby Crimson) -->
     <group
         android:pivotX="188"
-        android:pivotY="142"
-        android:rotation="22">
+        android:pivotY="146"
+        android:rotation="26">
         <path
-            android:pathData="M176,52 L224,52 Q232,52 232,60 L232,130 Q232,138 224,138 L176,138 Q168,138 168,130 L168,60 Q168,52 176,52 Z"
-            android:fillColor="#FFDC2626"
+            android:pathData="M174,54 L224,54 Q232,54 232,62 L232,134 Q232,142 224,142 L174,142 Q166,142 166,134 L166,62 Q166,54 174,54 Z"
+            android:fillColor="#44000000" />
+        <path
+            android:pathData="M178,50 L228,50 Q236,50 236,58 L236,130 Q236,138 228,138 L178,138 Q170,138 170,130 L170,58 Q170,50 178,50 Z"
+            android:fillColor="#FFDC2626" />
+        <path
+            android:pathData="M178,50 L228,50 Q236,50 236,58 L236,86 L170,104 L170,58 Q170,50 178,50 Z"
+            android:fillColor="#FFFB7185" />
+        <path
+            android:pathData="M170,116 L236,104 L236,130 Q236,138 228,138 L178,138 Q170,138 170,130 Z"
+            android:fillColor="#FF881337" />
+        <path
+            android:pathData="M178,50 L228,50 Q236,50 236,58 L236,130 Q236,138 228,138 L178,138 Q170,138 170,130 L170,58 Q170,50 178,50 Z"
+            android:fillColor="#00000000"
             android:strokeColor="#FFFFFBEB"
-            android:strokeWidth="2.5" />
+            android:strokeWidth="2.4" />
         <path
-            android:pathData="M200,95 m-12,0 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"
-            android:fillColor="#99FFFBEB" />
+            android:pathData="M179,57 L227,57 Q230,57 230,60 L230,128 Q230,131 227,131 L179,131 Q176,131 176,128 L176,60 Q176,57 179,57 Z"
+            android:fillColor="#00000000"
+            android:strokeColor="#66FFFBEB"
+            android:strokeWidth="1" />
+        <path
+            android:pathData="M203,94 m-13,0 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0"
+            android:fillColor="#EEFFFBEB" />
     </group>
 
-    <!-- Center-Left Card (Royal Sapphire) -->
+    <!-- Fanned Card 2 (Royal Sapphire) -->
     <group
         android:pivotX="146"
         android:pivotY="148"
-        android:rotation="-9">
+        android:rotation="-10">
         <path
-            android:pathData="M114,44 L162,44 Q170,44 170,52 L170,126 Q170,134 162,134 L114,134 Q106,134 106,126 L106,52 Q106,44 114,44 Z"
-            android:fillColor="#FF2563EB"
+            android:pathData="M114,44 L164,44 Q172,44 172,52 L172,128 Q172,136 164,136 L114,136 Q106,136 106,128 L106,52 Q106,44 114,44 Z"
+            android:fillColor="#4E000000" />
+        <path
+            android:pathData="M112,40 L162,40 Q170,40 170,48 L170,124 Q170,132 162,132 L112,132 Q104,132 104,124 L104,48 Q104,40 112,40 Z"
+            android:fillColor="#FF2563EB" />
+        <path
+            android:pathData="M112,40 L162,40 Q170,40 170,48 L170,76 L104,96 L104,48 Q104,40 112,40 Z"
+            android:fillColor="#FF60A5FA" />
+        <path
+            android:pathData="M104,108 L170,96 L170,124 Q170,132 162,132 L112,132 Q104,132 104,124 Z"
+            android:fillColor="#FF1E3A8A" />
+        <path
+            android:pathData="M112,40 L162,40 Q170,40 170,48 L170,124 Q170,132 162,132 L112,132 Q104,132 104,124 L104,48 Q104,40 112,40 Z"
+            android:fillColor="#00000000"
             android:strokeColor="#FFFFFBEB"
             android:strokeWidth="2.5" />
         <path
-            android:pathData="M138,72 L149,96 L127,96 Z"
-            android:fillColor="#99FFFBEB" />
+            android:pathData="M137,65 L150,92 L124,92 Z"
+            android:fillColor="#F0FFFBEB" />
     </group>
 
-    <!-- Center-Right Card (Amethyst) -->
+    <!-- Fanned Card 3 (Royal Amethyst) -->
     <group
         android:pivotX="174"
         android:pivotY="148"
-        android:rotation="9">
+        android:rotation="10">
         <path
-            android:pathData="M158,44 L206,44 Q214,44 214,52 L214,126 Q214,134 206,134 L158,134 Q150,134 150,126 L150,52 Q150,44 158,44 Z"
-            android:fillColor="#FF7C3AED"
+            android:pathData="M158,44 L208,44 Q216,44 216,52 L216,128 Q216,136 208,136 L158,136 Q150,136 150,128 L150,52 Q150,44 158,44 Z"
+            android:fillColor="#4E000000" />
+        <path
+            android:pathData="M158,40 L208,40 Q216,40 216,48 L216,124 Q216,132 208,132 L158,132 Q150,132 150,124 L150,48 Q150,40 158,40 Z"
+            android:fillColor="#FF7C3AED" />
+        <path
+            android:pathData="M158,40 L208,40 Q216,40 216,48 L216,76 L150,96 L150,48 Q150,40 158,40 Z"
+            android:fillColor="#FFC084FC" />
+        <path
+            android:pathData="M150,108 L216,96 L216,124 Q216,132 208,132 L158,132 Q150,132 150,124 Z"
+            android:fillColor="#FF4C1D95" />
+        <path
+            android:pathData="M158,40 L208,40 Q216,40 216,48 L216,124 Q216,132 208,132 L158,132 Q150,132 150,124 L150,48 Q150,40 158,40 Z"
+            android:fillColor="#00000000"
             android:strokeColor="#FFFFFBEB"
             android:strokeWidth="2.5" />
         <path
-            android:pathData="M182,70 L187,82 L199,83 L190,92 L192,104 L182,98 L172,104 L174,92 L165,83 L177,82 Z"
-            android:fillColor="#99FFFBEB" />
+            android:pathData="M183,63 L188,76 L202,77 L191,86 L194,100 L183,93 L172,100 L175,86 L164,77 L178,76 Z"
+            android:fillColor="#F0FFFBEB" />
     </group>
 
-    <!-- Central Golden Slap Medallion -->
-    <path android:pathData="M160,118 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="152"
-                android:centerY="110"
-                android:gradientRadius="36">
-                <item android:color="#FFFDE68A" android:offset="0.0" />
-                <item android:color="#FFF59E0B" android:offset="0.55" />
-                <item android:color="#FFB45309" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Central Golden Slap Medallion with Layered Solid Sheen -->
     <path
-        android:pathData="M160,118 m-25,0 a25,25 0 1,0 50,0 a25,25 0 1,0 -50,0"
+        android:pathData="M160,122 m-36,0 a36,36 0 1,0 72,0 a36,36 0 1,0 -72,0"
+        android:fillColor="#44FDE68A" />
+    <path
+        android:pathData="M160,124 m-31,0 a31,31 0 1,0 62,0 a31,31 0 1,0 -62,0"
+        android:fillColor="#66000000" />
+    <path
+        android:pathData="M160,120 m-31,0 a31,31 0 1,0 62,0 a31,31 0 1,0 -62,0"
+        android:fillColor="#FFB45309" />
+    <path
+        android:pathData="M159,118 m-27,0 a27,27 0 1,0 54,0 a27,27 0 1,0 -54,0"
+        android:fillColor="#FFF59E0B" />
+    <path
+        android:pathData="M156,113 m-18,0 a18,18 0 1,0 36,0 a18,18 0 1,0 -36,0"
+        android:fillColor="#FFFDE047" />
+    <path
+        android:pathData="M150,104 m-8,0 a8,6 0 1,0 16,0 a8,6 0 1,0 -16,0"
+        android:fillColor="#88FFFFFF" />
+    <path
+        android:pathData="M160,120 m-26,0 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0"
         android:fillColor="#00000000"
-        android:strokeColor="#9978350F"
-        android:strokeWidth="1.5" />
+        android:strokeColor="#BB78350F"
+        android:strokeWidth="1.4" />
 
-    <!-- Stylized Open Hand Palm Crest inside Medallion -->
+    <!-- Open Hand Palm Crest -->
     <path
-        android:pathData="M150,126 L146,113 Q145,109 149,108 Q152,108 153,112 L154,116 L154,104 Q154,100 157,100 Q160,100 160,104 L160,114 L162,101 Q162,98 165,98 Q168,98 168,102 L167,115 L170,105 Q171,102 174,103 Q177,104 176,108 L173,124 Q171,134 161,134 L157,134 Q152,134 150,126 Z"
-        android:fillColor="#FF78350F" />
+        android:pathData="M149,129 L145,115 Q144,111 148,110 Q151,110 152,114 L153,118 L153,106 Q153,102 156,102 Q159,102 159,106 L159,116 L161,103 Q161,100 164,100 Q167,100 167,104 L166,117 L169,107 Q170,104 173,105 Q176,106 175,110 L172,126 Q170,136 160,136 L156,136 Q151,136 149,129 Z"
+        android:fillColor="#FF5C2808" />
 
-    <!-- Subtle Impact Spark Rays -->
+    <!-- Dynamic Specular Spark Rays -->
     <path
-        android:pathData="M122,118 L108,118 M198,118 L212,118 M132,96 L122,86 M188,96 L198,86"
-        android:strokeColor="#AAFEF3C7"
-        android:strokeWidth="2.4"
+        android:pathData="M118,120 L102,120 M202,120 L218,120 M129,97 L117,85 M191,97 L203,85 M160,79 L160,67"
+        android:strokeColor="#DDFDF4B8"
+        android:strokeWidth="2.2"
         android:strokeLineCap="round" />
 </vector>

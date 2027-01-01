@@ -34,7 +34,7 @@ class TajerShahrGamePlugin(
         contractVersion = GameConstants.CORE_PLUGIN_CONTRACT_VERSION,
         configSchemaVersion = 2,
         stateSchemaVersion = 2,
-        titleFa = "مونوپولی",
+        titleFa = "تاجر شهر",
         shortDescriptionFa = "بازی صفحه‌ای اقتصادی کلاسیک ۴۰ خانه‌ای برای ۲ تا ۶ نفر با ۲۲ شهر ایران، ۴ ایستگاه راه‌آهن، ۲ شرکت خدماتی، مزایده، معامله دوطرفه، ساخت خانه و هتل، رهن و ۱۶ کارت شانس و خزانه.",
         category = GameCategory.STRATEGY,
         cardImageRes = cardImageRes,

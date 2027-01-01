@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -422,6 +423,7 @@ private fun HomeSymmetricTopBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .statusBarsPadding()
             .padding(top = 6.dp, bottom = 4.dp)
     ) {
         Row(
@@ -1354,7 +1356,7 @@ private fun GameCatalogGridCard(
                 ) {
                     if (supportsSoloAi) {
                         GameCapabilityChip(
-                            label = "هوش مصنوعی",
+                            label = if (game.id == KhafashiConstants.GAME_ID) "تمرینی" else "هوش مصنوعی",
                             containerColor = if (isDark) Color(0x3BE08E1B) else Color(0xFFFBE9C6),
                             contentColor = if (isDark) SaffronGoldLight else Color(0xFF7A4502)
                         )

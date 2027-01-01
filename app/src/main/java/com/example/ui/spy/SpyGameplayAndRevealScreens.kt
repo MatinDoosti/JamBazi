@@ -583,23 +583,11 @@ fun SpyDiscussionScreen(
                     onProposeEarlyTermination = onProposeEarlyTermination,
                     onRequestLeaveRoom = { showLeaveConfirm = true },
                     trailingExtra = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            TabletopEmoteTriggerButton(
-                                isOpen = isEmoteStripOpen,
-                                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
-                                compact = compact
-                            )
-                            CompactGamePhaseTimerPill(
-                                remainingMs = liveRemainingMs,
-                                urgentThresholdSec = 30,
-                                warningThresholdSec = 60,
-                                unitSuffix = "ث",
-                                testTag = "spy_discussion_timer_pill"
-                            )
-                        }
+                        TabletopEmoteTriggerButton(
+                            isOpen = isEmoteStripOpen,
+                            onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                            compact = compact
+                        )
                     }
                 )
 
@@ -710,65 +698,60 @@ fun SpyDiscussionScreen(
                         }
                     }
                 } else {
-                    // پرتره و پرتره فشرده (320×470dp)
+                    // پرتره و پرتره فشرده: تایمر واحد و دکمه «شروع اتهام» بالا پین می‌شوند
+                    // تا هنگام اسکرول «دفترچه مکان‌های احتمالی» همیشه در دسترس بمانند.
+                    if (round.eliminatedHistory.isNotEmpty() || isLocalEliminated) {
+                        SpyEliminatedPlayersBanner(
+                            spyState = spyState,
+                            eliminatedHistory = round.eliminatedHistory,
+                            localPlayerId = snapshot.localPlayerId
+                        )
+                    }
+
+                    SpyDiscussionTimerAndAskerCard(
+                        liveRemainingMs = liveRemainingMs,
+                        totalSec = totalSec,
+                        roundDurationSec = spyState.config.roundDurationSeconds,
+                        startingAskerName = startingAskerName,
+                        isUrgent = isUrgent,
+                        compact = compact
+                    )
+
+                    SpyDiscussionActionsColumn(
+                        showPeekRole = showPeekRole,
+                        isLocalEliminated = isLocalEliminated,
+                        canAccuseNow = canAccuseNow,
+                        cooldownRemainingSec = cooldownRemainingSec,
+                        isLocalSheriff = isLocalSheriff,
+                        isLocalTrueSpy = isLocalTrueSpy,
+                        compact = compact,
+                        onTogglePeek = {
+                            haptics.lightTap()
+                            GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP)
+                            showPeekRole = !showPeekRole
+                        },
+                        onOpenAccuse = {
+                            haptics.accentPulse()
+                            showAccuseDialog = true
+                        },
+                        onOpenSheriff = {
+                            haptics.accentPulse()
+                            showSheriffDialog = true
+                        },
+                        onOpenVoluntaryGuess = {
+                            haptics.lightTap()
+                            showVoluntaryGuessDialog = true
+                        }
+                    )
+
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .testTag("spy_discussion_list"),
-                        contentPadding = PaddingValues(bottom = if (compact) 8.dp else 16.dp),
+                        contentPadding = PaddingValues(bottom = if (compact) 16.dp else 28.dp),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp)
                     ) {
-                        if (round.eliminatedHistory.isNotEmpty() || isLocalEliminated) {
-                            item(key = "eliminated_banner") {
-                                SpyEliminatedPlayersBanner(
-                                    spyState = spyState,
-                                    eliminatedHistory = round.eliminatedHistory,
-                                    localPlayerId = snapshot.localPlayerId
-                                )
-                            }
-                        }
-
-                        item(key = "timer_card") {
-                            SpyDiscussionTimerAndAskerCard(
-                                liveRemainingMs = liveRemainingMs,
-                                totalSec = totalSec,
-                                roundDurationSec = spyState.config.roundDurationSeconds,
-                                startingAskerName = startingAskerName,
-                                isUrgent = isUrgent,
-                                compact = compact
-                            )
-                        }
-
-                        item(key = "actions_card") {
-                            SpyDiscussionActionsColumn(
-                                showPeekRole = showPeekRole,
-                                isLocalEliminated = isLocalEliminated,
-                                canAccuseNow = canAccuseNow,
-                                cooldownRemainingSec = cooldownRemainingSec,
-                                isLocalSheriff = isLocalSheriff,
-                                isLocalTrueSpy = isLocalTrueSpy,
-                                compact = compact,
-                                onTogglePeek = {
-                                    haptics.lightTap()
-                                    GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP)
-                                    showPeekRole = !showPeekRole
-                                },
-                                onOpenAccuse = {
-                                    haptics.accentPulse()
-                                    showAccuseDialog = true
-                                },
-                                onOpenSheriff = {
-                                    haptics.accentPulse()
-                                    showSheriffDialog = true
-                                },
-                                onOpenVoluntaryGuess = {
-                                    haptics.lightTap()
-                                    showVoluntaryGuessDialog = true
-                                }
-                            )
-                        }
-
                         if (variantMode.usesSimilarWordCatalog) {
                             item(key = "word_mode_rules") {
                                 SpyWordModeGuidanceCard(

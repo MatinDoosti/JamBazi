@@ -444,7 +444,7 @@ class TajerShahrEngineAndBotTest {
 
         // Plugin sanity check
         val plugin = TajerShahrGamePlugin()
-        assertEquals("مونوپولی", plugin.metadata.titleFa)
+        assertEquals("تاجر شهر", plugin.metadata.titleFa)
         assertEquals(TajerShahrConstants.GAME_ID, plugin.metadata.id)
         assertEquals(ConfigValidationResult.Valid, plugin.validateConfig(plugin.defaultConfig(), 4))
         assertTrue(plugin.validateConfig(plugin.defaultConfig(), 1) is ConfigValidationResult.Invalid)

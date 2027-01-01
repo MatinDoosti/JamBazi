@@ -434,6 +434,9 @@ fun ChessGameplayScreen(
                             statusColor = statusColor,
                             showStatusInBar = false,
                             compact = true,
+                            isEmoteStripOpen = isEmoteStripOpen,
+                            onToggleEmotes = { isEmoteStripOpen = !isEmoteStripOpen },
+                            showEmotes = state.phase != ChessPhase.MATCH_FINISHED,
                             onExit = onExit,
                             onOpenSettings = { showSettingsSheet = true }
                         )
@@ -483,8 +486,7 @@ fun ChessGameplayScreen(
                             canResign = state.phase == ChessPhase.PLAYING,
                             onUndo = onUndo,
                             onOfferDraw = onOfferDraw,
-                            onResign = { showResignDialog = true },
-                            onSettings = { showSettingsSheet = true }
+                            onResign = { showResignDialog = true }
                         )
                     }
                 }
@@ -510,6 +512,9 @@ fun ChessGameplayScreen(
                         statusColor = statusColor,
                         showStatusInBar = true,
                         compact = isCompactPortrait,
+                        isEmoteStripOpen = isEmoteStripOpen,
+                        onToggleEmotes = { isEmoteStripOpen = !isEmoteStripOpen },
+                        showEmotes = state.phase != ChessPhase.MATCH_FINISHED,
                         onExit = onExit,
                         onOpenSettings = { showSettingsSheet = true }
                     )
@@ -587,8 +592,7 @@ fun ChessGameplayScreen(
                             canResign = state.phase == ChessPhase.PLAYING,
                             onUndo = onUndo,
                             onOfferDraw = onOfferDraw,
-                            onResign = { showResignDialog = true },
-                            onSettings = { showSettingsSheet = true }
+                            onResign = { showResignDialog = true }
                         )
                     } else {
                         ChessActionBar(
@@ -598,8 +602,7 @@ fun ChessGameplayScreen(
                             canResign = state.phase == ChessPhase.PLAYING,
                             onUndo = onUndo,
                             onOfferDraw = onOfferDraw,
-                            onResign = { showResignDialog = true },
-                            onSettings = { showSettingsSheet = true }
+                            onResign = { showResignDialog = true }
                         )
                     }
                 }
@@ -667,27 +670,16 @@ fun ChessGameplayScreen(
                     .zIndex(16f)
             )
 
-            // دکمه و نمایشگر کل‌کل سریع روی میز
-            if (state.phase != ChessPhase.MATCH_FINISHED) {
-                TabletopEmoteTriggerButton(
-                    isOpen = isEmoteStripOpen,
-                    onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
-                    compact = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 10.dp, bottom = 10.dp)
-                        .zIndex(13f)
-                )
-            }
+            // نمایشگر کل‌کل سریع روی میز (دکمه در نوار بالا کنار تنظیمات همیشه در دسترس است)
             TabletopEmoteOverlayLayer(
                 localPlayerId = localPlayerId ?: state.whitePlayerId,
                 seatOrder = listOf(state.whitePlayerId, state.blackPlayerId),
                 isStripOpen = isEmoteStripOpen,
                 onDismissStrip = { isEmoteStripOpen = false },
                 peripheralSeatLayout = false,
-                topClearance = 64.dp,
-                bottomStripClearance = 68.dp,
-                bottomBubbleClearance = 74.dp,
+                topClearance = 56.dp,
+                bottomStripClearance = 74.dp,
+                bottomBubbleClearance = 80.dp,
                 compactViewport = true
             )
 
@@ -885,6 +877,9 @@ private fun ChessTopBar(
     statusColor: Color,
     showStatusInBar: Boolean,
     compact: Boolean,
+    isEmoteStripOpen: Boolean,
+    onToggleEmotes: () -> Unit,
+    showEmotes: Boolean,
     onExit: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -948,6 +943,14 @@ private fun ChessTopBar(
                     heightCap = 26.dp
                 )
             }
+        }
+
+        if (showEmotes) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = onToggleEmotes,
+                compact = compact
+            )
         }
 
         IconButton(
@@ -1278,8 +1281,7 @@ private fun ChessActionBar(
     canResign: Boolean,
     onUndo: () -> Unit,
     onOfferDraw: () -> Unit,
-    onResign: () -> Unit,
-    onSettings: () -> Unit
+    onResign: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1329,19 +1331,6 @@ private fun ChessActionBar(
                 .weight(1f)
                 .testTag("chess_resign_button")
         )
-        BeveledGameButton(
-            text = "تنظیمات",
-            icon = Icons.Filled.Settings,
-            onClick = onSettings,
-            enabled = true,
-            topColor = Color(0xFF475569),
-            bottomLipColor = Color(0xFF1E293B),
-            lipDepth = 4.dp,
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-            modifier = Modifier
-                .weight(1f)
-                .testTag("chess_settings_button")
-        )
     }
 }
 
@@ -1353,8 +1342,7 @@ private fun ChessLandscapeActionGrid(
     canResign: Boolean,
     onUndo: () -> Unit,
     onOfferDraw: () -> Unit,
-    onResign: () -> Unit,
-    onSettings: () -> Unit
+    onResign: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1410,19 +1398,6 @@ private fun ChessLandscapeActionGrid(
                     .weight(1f)
                     .testTag("chess_resign_button")
             )
-            BeveledGameButton(
-                text = "تنظیمات",
-                icon = Icons.Filled.Settings,
-                onClick = onSettings,
-                enabled = true,
-                topColor = Color(0xFF475569),
-                bottomLipColor = Color(0xFF1E293B),
-                lipDepth = 3.dp,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("chess_settings_button")
-            )
         }
     }
 }
@@ -1439,8 +1414,7 @@ private fun ChessCompactActionBar(
     canResign: Boolean,
     onUndo: () -> Unit,
     onOfferDraw: () -> Unit,
-    onResign: () -> Unit,
-    onSettings: () -> Unit
+    onResign: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1478,16 +1452,6 @@ private fun ChessCompactActionBar(
             modifier = Modifier
                 .weight(1f)
                 .testTag("chess_resign_button")
-        )
-        CompactTactileActionButton(
-            text = "تنظیمات",
-            icon = Icons.Filled.Settings,
-            enabled = true,
-            accentColor = Color(0xFF475569),
-            onClick = onSettings,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("chess_settings_button")
         )
     }
 }

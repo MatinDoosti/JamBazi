@@ -138,6 +138,7 @@ fun DastehJoorGameplayScreen(
 
     GameTableBackground(
         theme = GameSurfaceTheme.SLAP_FELT_EMERALD,
+        respectTableThemeOverride = true,
         modifier = modifier
             .fillMaxSize()
             .screenRecoil(
@@ -245,64 +246,72 @@ fun DastehJoorGameplayScreen(
                         }
 
                         DastehJoorPhase.PASSING_TURN, DastehJoorPhase.PASSING_SIMULTANEOUS -> {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color(0x4D06251A),
+                                border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.34f)),
+                                modifier = Modifier.padding(horizontal = 18.dp)
                             ) {
-                                if (state.redealAttempt > 0) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFFB45309).copy(alpha = 0.9f)
-                                    ) {
-                                        Text(
-                                            text = "بُر دوباره! یکی از اول جفت بود!",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Black,
-                                            color = Color(0xFFFFFBEB),
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    repeat(3) { DastehJoorCardBack(sizeWidth = 40.dp, sizeHeight = 56.dp) }
-                                }
-                                Text(
-                                    text = when {
-                                        state.phase == DastehJoorPhase.PASSING_SIMULTANEOUS && !isMyTurn ->
-                                            "کارتت قفل شد — منتظر بقیه!"
-                                        isMyTurn ->
-                                            "یک کارت انتخاب کن و پاس بده!"
-                                        else -> {
-                                            val activeName = state.activePlayerId?.let { playerDisplayNames[it] ?: it.value } ?: "حریف"
-                                            "نوبت $activeName..."
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFFBEB),
-                                    textAlign = TextAlign.Center
-                                )
-                                // دکمه دستی «دست!» — هیچ درخشش/تغییر رنگی هنگام ۴تایی شدن ندارد!
-                                Button(
-                                    onClick = {
-                                        GameSfxSynthesizer.play(GameSfxCue.SLAP_THUD, enabled = sfxEnabled)
-                                        haptics.slapImpact()
-                                        userSlapTrigger++
-                                        onClaimHand(false)
-                                    },
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFD97706),
-                                        contentColor = Color(0xFFFFFBEB)
-                                    ),
-                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
-                                    modifier = Modifier
-                                        .size(width = 160.dp, height = 54.dp)
-                                        .testTag("dj_manual_claim_button")
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    DastehJoorHandCrest(tint = Color(0xFFFFFBEB), modifier = Modifier.size(22.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("دست!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                                    if (state.redealAttempt > 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFB45309).copy(alpha = 0.9f)
+                                        ) {
+                                            Text(
+                                                text = "بُر دوباره! یکی از اول جفت بود!",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color(0xFFFFFBEB),
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        repeat(3) { DastehJoorCardBack(sizeWidth = 48.dp, sizeHeight = 68.dp) }
+                                    }
+                                    Text(
+                                        text = when {
+                                            state.phase == DastehJoorPhase.PASSING_SIMULTANEOUS && !isMyTurn ->
+                                                "کارتت قفل شد — منتظر بقیه!"
+                                            isMyTurn ->
+                                                "یک کارت انتخاب کن و پاس بده!"
+                                            else -> {
+                                                val activeName = state.activePlayerId?.let { playerDisplayNames[it] ?: it.value } ?: "حریف"
+                                                "نوبت $activeName..."
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFFFFBEB),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    // دکمه دستی «دست!» — هیچ درخشش/تغییر رنگی هنگام ۴تایی شدن ندارد!
+                                    Button(
+                                        onClick = {
+                                            GameSfxSynthesizer.play(GameSfxCue.SLAP_THUD, enabled = sfxEnabled)
+                                            haptics.slapImpact()
+                                            userSlapTrigger++
+                                            onClaimHand(false)
+                                        },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFFD97706),
+                                            contentColor = Color(0xFFFFFBEB)
+                                        ),
+                                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
+                                        modifier = Modifier
+                                            .size(width = 168.dp, height = 56.dp)
+                                            .testTag("dj_manual_claim_button")
+                                    ) {
+                                        DastehJoorHandCrest(tint = Color(0xFFFFFBEB), modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("دست!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                                    }
                                 }
                             }
                         }
@@ -468,24 +477,38 @@ fun DastehJoorGameplayScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            localHand.forEach { cardInst ->
-                                val isLocked = forbiddenSlot != null && cardInst.slotRef == forbiddenSlot
-                                val isSel = selectedSlotRef == cardInst.slotRef
-                                DastehJoorCardView(
-                                    instance = cardInst,
-                                    isSelected = isSel,
-                                    isAntiPingPongLocked = isLocked,
-                                    enabled = isMyTurn,
-                                    onClick = {
-                                        if (isSel) {
-                                            onPassCard(cardInst.slotRef)
-                                        } else {
-                                            selectedSlotRef = cardInst.slotRef
-                                            haptics.lightTap()
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                            repeat(4) { slotPosition ->
+                                val cardInst = localHand.getOrNull(slotPosition)
+                                if (cardInst != null) {
+                                    val isLocked = forbiddenSlot != null && cardInst.slotRef == forbiddenSlot
+                                    val isSel = selectedSlotRef == cardInst.slotRef
+                                    DastehJoorCardView(
+                                        instance = cardInst,
+                                        isSelected = isSel,
+                                        isAntiPingPongLocked = isLocked,
+                                        enabled = isMyTurn,
+                                        onClick = {
+                                            if (isSel) {
+                                                onPassCard(cardInst.slotRef)
+                                            } else {
+                                                selectedSlotRef = cardInst.slotRef
+                                                haptics.lightTap()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    // جای خالی ثابت هنگام پرواز کارت تا عرض ۳ کارت باقی نکشیده شود
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("dj_empty_slot_$slotPosition")
+                                            .height(116.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = Color.White.copy(alpha = 0.06f),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                                    ) {}
+                                }
                             }
                         }
                         if (selectedSlotRef != null && isMyTurn) {

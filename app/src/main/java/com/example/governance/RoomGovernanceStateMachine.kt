@@ -116,6 +116,21 @@ class RoomGovernanceStateMachine(
     private fun matchesOrigin(participant: RoomParticipant, originPeerId: String): Boolean =
         participant.nodeId.value == originPeerId || participant.playerId.value == originPeerId
 
+    private fun isAuthorizedBotAction(
+        current: RoomState,
+        targetPlayerId: PlayerId,
+        originPeerId: String
+    ): Boolean {
+        if (!com.example.game.bot.BotPlayerCatalog.isBotPlayerId(targetPlayerId)) return false
+        val hostId = current.humanHostPlayerId
+        return if (current.mode == RoomGovernanceMode.PLAYER_HOST && hostId != null) {
+            val host = current.participants[hostId]
+            host != null && matchesOrigin(host, originPeerId)
+        } else {
+            current.activeParticipants.any { matchesOrigin(it, originPeerId) }
+        }
+    }
+
     private fun verifyOriginAuthorization(
         current: RoomState,
         command: RoomGovernanceCommand,
@@ -125,18 +140,28 @@ class RoomGovernanceStateMachine(
             if (originPeerId == command.creatorNodeId.value || originPeerId == command.creatorPlayerId.value) null
             else "ORIGIN_PEER_MISMATCH"
         is RoomGovernanceCommand.JoinRoom ->
-            if (originPeerId == command.nodeId.value || originPeerId == command.playerId.value) null
+            if (originPeerId == command.nodeId.value ||
+                originPeerId == command.playerId.value ||
+                (command.nodeId.value == command.playerId.value &&
+                    isAuthorizedBotAction(current, command.playerId, originPeerId))
+            ) null
             else "ORIGIN_PEER_MISMATCH"
         is RoomGovernanceCommand.ReconnectPlayer ->
             if (originPeerId == command.nodeId.value || originPeerId == command.playerId.value) null
             else "ORIGIN_PEER_MISMATCH"
         is RoomGovernanceCommand.LeaveRoom -> {
             val target = current.participants[command.playerId]
-            if (target != null && !matchesOrigin(target, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+            if (target != null &&
+                !matchesOrigin(target, originPeerId) &&
+                !isAuthorizedBotAction(current, command.playerId, originPeerId)
+            ) "ORIGIN_PEER_MISMATCH" else null
         }
         is RoomGovernanceCommand.SetPlayerReady -> {
             val target = current.participants[command.playerId]
-            if (target != null && !matchesOrigin(target, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+            if (target != null &&
+                !matchesOrigin(target, originPeerId) &&
+                !isAuthorizedBotAction(current, command.playerId, originPeerId)
+            ) "ORIGIN_PEER_MISMATCH" else null
         }
         is RoomGovernanceCommand.KickPlayer -> {
             val actor = current.participants[command.actorPlayerId]
@@ -160,7 +185,10 @@ class RoomGovernanceStateMachine(
         }
         is RoomGovernanceCommand.CastEarlyTerminationVote -> {
             val voter = current.participants[command.voterPlayerId]
-            if (voter != null && !matchesOrigin(voter, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+            if (voter != null &&
+                !matchesOrigin(voter, originPeerId) &&
+                !isAuthorizedBotAction(current, command.voterPlayerId, originPeerId)
+            ) "ORIGIN_PEER_MISMATCH" else null
         }
         is RoomGovernanceCommand.MarkPlayerDisconnected ->
             if (current.activeParticipants.any { matchesOrigin(it, originPeerId) }) null
@@ -177,7 +205,10 @@ class RoomGovernanceStateMachine(
         }
         is RoomGovernanceCommand.CastNextGameVote -> {
             val voter = current.participants[command.voterId]
-            if (voter != null && !matchesOrigin(voter, originPeerId)) "ORIGIN_PEER_MISMATCH" else null
+            if (voter != null &&
+                !matchesOrigin(voter, originPeerId) &&
+                !isAuthorizedBotAction(current, command.voterId, originPeerId)
+            ) "ORIGIN_PEER_MISMATCH" else null
         }
         is RoomGovernanceCommand.ResolveNextGameVote ->
             if (current.activeParticipants.any { matchesOrigin(it, originPeerId) }) null

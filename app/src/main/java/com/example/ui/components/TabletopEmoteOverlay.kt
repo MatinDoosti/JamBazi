@@ -279,9 +279,10 @@ fun BoxScope.TabletopEmoteOverlayLayer(
         exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.95f),
         modifier = Modifier
             .align(Alignment.BottomCenter)
+            .fillMaxWidth()
             .padding(
-                start = 10.dp,
-                end = 10.dp,
+                start = 12.dp,
+                end = 12.dp,
                 bottom = bottomStripClearance
             )
             .zIndex(48f)
@@ -293,11 +294,12 @@ fun BoxScope.TabletopEmoteOverlayLayer(
             shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 420.dp)
+                .widthIn(max = 388.dp)
                 .testTag("tabletop_emote_strip")
         ) {
             Row(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

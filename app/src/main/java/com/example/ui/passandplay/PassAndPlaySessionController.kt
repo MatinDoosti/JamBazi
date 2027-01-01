@@ -2819,6 +2819,9 @@ class PassAndPlaySessionController {
         publishSnapshot()
     }
 
+    fun computeFootballBotShot(): com.example.game.football.FootballBotShot? =
+        footballRunner?.computeBotShot()
+
     fun stepFootballBotTurn(): Boolean {
         val ok = footballRunner?.stepBotTurn() ?: return false
         if (ok) publishSnapshot()

@@ -30,7 +30,7 @@ data class FootballBotShot(
  */
 object FootballBotAi {
 
-    private const val DEFAULT_TIME_BUDGET_MS = 420L
+    private const val DEFAULT_TIME_BUDGET_MS = 260L
 
     fun chooseShot(
         world: FootballPhysicsWorld,
@@ -169,6 +169,40 @@ object FootballBotAi {
             }
         }
 
+        // 3b. Sideline escape / center-cutback shots when the ball rests near left/right touchlines
+        val nearLeftWall = bx < 130f
+        val nearRightWall = bx > FootballConstants.PITCH_WIDTH - 130f
+        if (!isKickoffTurn && (nearLeftWall || nearRightWall)) {
+            val escapeTargetX = FootballConstants.CENTER_X.toFloat()
+            val forwardDir = if (botTeam == FootballTeam.BOTTOM_ONE) -1f else 1f
+            val escapeTargets = listOf(
+                escapeTargetX to (by + forwardDir * 240f).coerceIn(120f, FootballConstants.PITCH_HEIGHT - 120f),
+                escapeTargetX to by.coerceIn(140f, FootballConstants.PITCH_HEIGHT - 140f),
+                (if (nearLeftWall) 260f else FootballConstants.PITCH_WIDTH - 260f) to attackGoalY
+            )
+            for (idx in capIndices) {
+                val cap = world.caps.getOrNull(idx) ?: continue
+                for ((etx, ety) in escapeTargets) {
+                    val gb = computeGhostBallVector(
+                        capX = cap.x,
+                        capY = cap.y,
+                        ballX = bx,
+                        ballY = by,
+                        targetX = etx,
+                        targetY = ety,
+                        contactDist = contactDist
+                    ) ?: continue
+                    val (qx, qy) = FootballPhysicsEngine.quantizeVelocity(
+                        gb.first * FootballConstants.MAX_SHOT_SPEED * 0.88f,
+                        gb.second * FootballConstants.MAX_SHOT_SPEED * 0.88f
+                    )
+                    if (FootballPhysicsEngine.isValidShotMagnitude(qx, qy)) {
+                        candidates.add(Triple(idx, qx, qy))
+                    }
+                }
+            }
+        }
+
         // 4. Fallback direct-to-ball shots so there is always a valid candidate
         for (idx in capIndices) {
             val cap = world.caps.getOrNull(idx) ?: continue
@@ -188,7 +222,7 @@ object FootballBotAi {
 
         // Evaluate candidates with headless physics rollouts
         val scored = ArrayList<FootballBotShot>(candidates.size)
-        val maxTicks = if (difficulty == BotDifficulty.HARD) 290 else 210
+        val maxTicks = if (difficulty == BotDifficulty.HARD) 240 else 180
 
         for ((idx, qx, qy) in candidates) {
             if (System.nanoTime() >= deadlineNs && scored.isNotEmpty()) break

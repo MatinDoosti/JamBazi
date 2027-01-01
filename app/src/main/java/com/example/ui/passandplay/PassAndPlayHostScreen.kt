@@ -754,10 +754,18 @@ fun PassAndPlayHostScreen(
         }
         isFootballBotThinking = true
         try {
-            val thinkMs = GamePacingConfig.botBaseThinkDelayMs(activeAnimSpeed)
+            val thinkMs = GamePacingConfig.botBaseThinkDelayMs(activeAnimSpeed).coerceAtMost(600L)
             if (thinkMs > 0L) delay(thinkMs)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                // Compute physics rollout on Default dispatcher so UI thread stays 60fps
+            val shot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                // Compute physics rollout off-main so UI thread stays 60fps
+                controller.computeFootballBotShot()
+            }
+            if (shot != null) {
+                val applied = controller.flickFootballShot(shot.capIndex, shot.quantizedVx, shot.quantizedVy)
+                if (!applied) {
+                    controller.stepFootballBotTurn()
+                }
+            } else {
                 controller.stepFootballBotTurn()
             }
         } finally {
@@ -1012,6 +1020,7 @@ fun PassAndPlayHostScreen(
                             onFootballAnimationBusyChanged = { isFootballAnimating = it },
                             onOpenGuide = { isQuickGuideOpen = true },
                             onOpenQuickSettings = { isQuickSettingsOpen = true },
+                            isQuickSettingsOpen = isQuickSettingsOpen,
                             soundEffectsEnabled = inGamePreferences.soundEffectsEnabled,
                             onToggleSound = { onSoundEffectsToggled(!inGamePreferences.soundEffectsEnabled) }
                         )
@@ -1048,7 +1057,11 @@ fun PassAndPlayHostScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isTournamentLeg) "بازگشت به جدول جام؟" else "خروج از دورهمی تک‌گوشی؟",
+                    text = when {
+                        isTournamentLeg -> "بازگشت به جدول جام؟"
+                        uiState.isSoloAiMode -> "خروج از بازی تک‌نفره؟"
+                        else -> "خروج از دورهمی تک‌گوشی؟"
+                    },
                     style = shellTightTextStyle(MaterialTheme.typography.titleMedium),
                     fontWeight = FontWeight.Black,
                     color = shellPrimaryTextColor()
@@ -1347,6 +1360,7 @@ private fun PassAndPlayGameContent(
     onFootballAnimationBusyChanged: (Boolean) -> Unit = {},
     onOpenGuide: (() -> Unit)? = null,
     onOpenQuickSettings: (() -> Unit)? = null,
+    isQuickSettingsOpen: Boolean = false,
     soundEffectsEnabled: Boolean = true,
     onToggleSound: (() -> Unit)? = null
 ) {
@@ -1962,6 +1976,31 @@ private fun PassAndPlayGameContent(
                     controller.stepDastehJoorBots()
                 }
             }
+            val isHumanDastehTurn = uiState.isSoloAiMode &&
+                ((state.phase == DastehJoorPhase.PASSING_TURN && state.activePlayerId == viewerId) ||
+                    (state.phase == DastehJoorPhase.PASSING_SIMULTANEOUS && viewerId !in state.simultaneousReadyPlayers))
+            var djRemainingMs by androidx.compose.runtime.remember(
+                state.roundIndex,
+                state.passSeq,
+                state.phase,
+                isHumanDastehTurn
+            ) {
+                androidx.compose.runtime.mutableStateOf<Long?>(
+                    if (isHumanDastehTurn) state.config.turnTimerMs.coerceAtLeast(10_000L) else null
+                )
+            }
+            LaunchedEffect(isHumanDastehTurn, state.roundIndex, state.passSeq, state.phase, isQuickSettingsOpen) {
+                if (!isHumanDastehTurn || isQuickSettingsOpen) return@LaunchedEffect
+                val totalMs = state.config.turnTimerMs.coerceAtLeast(10_000L)
+                val startMono = SystemClock.elapsedRealtime()
+                while (true) {
+                    val elapsed = (SystemClock.elapsedRealtime() - startMono).coerceAtLeast(0L)
+                    val rem = (totalMs - elapsed).coerceAtLeast(0L)
+                    djRemainingMs = rem
+                    if (rem <= 0L) break
+                    kotlinx.coroutines.delay(200L)
+                }
+            }
             if (!uiState.isSoloAiMode && state.phase == DastehJoorPhase.HAND_SLAP_RACE) {
                 val names = state.seatOrder.map { uiState.playerNames[it] ?: it.value }
                 val initiatorIdx = state.seatOrder.indexOf(state.raceInitiatorPlayerId).coerceAtLeast(0)
@@ -1978,7 +2017,7 @@ private fun PassAndPlayGameContent(
                     localPlayerId = viewerId,
                     localHand = controller.dastehJoorLocalHand(viewerId),
                     playerDisplayNames = uiState.playerNames,
-                    turnRemainingMs = null,
+                    turnRemainingMs = djRemainingMs,
                     onPassCard = { ref -> controller.passDastehJoorCard(viewerId, ref) },
                     onClaimHand = { isBluff -> controller.claimDastehJoorHand(viewerId, isBluff) },
                     onSlapHand = { _, reactionMs, claimedAt ->
@@ -1991,33 +2030,146 @@ private fun PassAndPlayGameContent(
         }
         com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID -> {
             val state = snapshot.activeTakhtehGachiState ?: return
-            LaunchedEffect(state.phase, state.turnNumber) {
+            var tgAcknowledgedTurn by androidx.compose.runtime.remember(state.matchId) {
+                androidx.compose.runtime.mutableIntStateOf(-1)
+            }
+            val tgPhaseDurationMs = when (state.phase) {
+                com.example.game.takhtehgachi.TakhtehGachiPhase.WORD_SELECTION -> 15_000L
+                com.example.game.takhtehgachi.TakhtehGachiPhase.DRAWING -> state.drawDurationEffectiveMs
+                com.example.game.takhtehgachi.TakhtehGachiPhase.STEAL_WINDOW -> 10_000L
+                else -> 0L
+            }
+            var tgRemainingMs by androidx.compose.runtime.remember(
+                state.matchId,
+                state.turnNumber,
+                state.phase,
+                state.swapCount
+            ) {
+                androidx.compose.runtime.mutableLongStateOf(tgPhaseDurationMs)
+            }
+            val needsDrawerPrivacyCurtain =
+                (state.phase == com.example.game.takhtehgachi.TakhtehGachiPhase.WORD_CHOICES_PENDING ||
+                    state.phase == com.example.game.takhtehgachi.TakhtehGachiPhase.WORD_SELECTION) &&
+                    tgAcknowledgedTurn != state.turnNumber
+            LaunchedEffect(state.phase, state.turnNumber, state.swapCount, needsDrawerPrivacyCurtain, isQuickSettingsOpen) {
                 if (state.phase == com.example.game.takhtehgachi.TakhtehGachiPhase.TURN_RESULTS) {
                     kotlinx.coroutines.delay(3_200L)
                     controller.takhtehGachiAdvanceTurn()
+                    return@LaunchedEffect
+                }
+                if (needsDrawerPrivacyCurtain || isQuickSettingsOpen || tgPhaseDurationMs <= 0L) {
+                    return@LaunchedEffect
+                }
+                val startMono = SystemClock.elapsedRealtime()
+                val startRemaining = tgRemainingMs.coerceIn(1L, tgPhaseDurationMs)
+                while (true) {
+                    val elapsed = (SystemClock.elapsedRealtime() - startMono).coerceAtLeast(0L)
+                    val rem = (startRemaining - elapsed).coerceAtLeast(0L)
+                    tgRemainingMs = rem
+                    if (rem <= 0L) {
+                        when (state.phase) {
+                            com.example.game.takhtehgachi.TakhtehGachiPhase.WORD_SELECTION ->
+                                controller.takhtehGachiSelectWord(0)
+                            com.example.game.takhtehgachi.TakhtehGachiPhase.DRAWING ->
+                                controller.takhtehGachiMarkTeamResult(false, false)
+                            com.example.game.takhtehgachi.TakhtehGachiPhase.STEAL_WINDOW ->
+                                controller.takhtehGachiStealGuess(false)
+                            else -> Unit
+                        }
+                        break
+                    }
+                    kotlinx.coroutines.delay(200L)
                 }
             }
-            com.example.ui.takhtehgachi.TakhtehGachiGameplayScreen(
-                state = state,
-                localPlayerId = state.drawerPlayerId,
-                localChoices = controller.takhtehGachiChoices(),
-                localActiveWord = controller.takhtehGachiActiveWord(),
-                remoteLiveStroke = null,
-                closeHintSeq = 0,
-                remainingMs = state.drawDurationEffectiveMs,
-                actions = com.example.ui.takhtehgachi.TakhtehGachiLanActions(
-                    onSelectWord = { controller.takhtehGachiSelectWord(it) },
-                    onSwapWord = { controller.takhtehGachiSwapWord() },
-                    onLiveStrokeChunk = { _, _, _, _, _ -> },
-                    onCommitStroke = { controller.takhtehGachiCommitStroke(it) },
-                    onUndo = { controller.takhtehGachiUndo() },
-                    onClear = { controller.takhtehGachiClear() },
-                    onSubmitGuess = {},
-                    onCheatVote = { controller.takhtehGachiMarkTeamResult(false, true) },
-                    onMarkTeamResult = { ok, cheat -> controller.takhtehGachiMarkTeamResult(ok, cheat) },
-                    onStealGuess = { ok -> controller.takhtehGachiStealGuess(ok) }
+            if (needsDrawerPrivacyCurtain) {
+                val drawerName = state.displayNames[state.drawerPlayerId] ?: "نقاش"
+                val drawerTeamIndex = state.teamByPlayer[state.drawerPlayerId] ?: 0
+                val drawerTeamTitle = com.example.game.takhtehgachi.TakhtehGachiTeam.fromIndex(drawerTeamIndex).titleFa
+                com.example.ui.theme.GameTableBackground(
+                    theme = if (state.config.boardTheme == com.example.game.takhtehgachi.TakhtehGachiBoardTheme.GREEN) {
+                        com.example.ui.theme.GameSurfaceTheme.CHALKBOARD_GREEN
+                    } else {
+                        com.example.ui.theme.GameSurfaceTheme.CHALKBOARD_BLACK
+                    },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp)
+                            .testTag("takhteh_gachi_privacy_curtain"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = Color(0xEE1E1A16),
+                            border = BorderStroke(1.5.dp, Color(0xFFFDE68A)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "نوبت ${com.example.core.util.PersianDigits.format(state.turnNumber)} • $drawerTeamTitle",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (drawerTeamIndex == 0) Color(0xFF93C5FD) else Color(0xFFFDE68A),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "گوشی را به «$drawerName» بدهید",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "بقیه بازیکنان به صفحه نگاه نکنند — در مرحله بعد ۳ واژه محرمانه نمایش داده می‌شود.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFD6C7B2),
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = { tgAcknowledgedTurn = state.turnNumber },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFF59E0B),
+                                        contentColor = Color(0xFF1F160D)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .testTag("takhteh_gachi_privacy_reveal_btn")
+                                ) {
+                                    Text("آماده دیدن کلمات", fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                com.example.ui.takhtehgachi.TakhtehGachiGameplayScreen(
+                    state = state,
+                    localPlayerId = state.drawerPlayerId,
+                    localChoices = controller.takhtehGachiChoices(),
+                    localActiveWord = controller.takhtehGachiActiveWord(),
+                    remoteLiveStroke = null,
+                    closeHintSeq = 0,
+                    remainingMs = tgRemainingMs,
+                    actions = com.example.ui.takhtehgachi.TakhtehGachiLanActions(
+                        onSelectWord = { controller.takhtehGachiSelectWord(it) },
+                        onSwapWord = { controller.takhtehGachiSwapWord() },
+                        onLiveStrokeChunk = { _, _, _, _, _ -> },
+                        onCommitStroke = { controller.takhtehGachiCommitStroke(it) },
+                        onUndo = { controller.takhtehGachiUndo() },
+                        onClear = { controller.takhtehGachiClear() },
+                        onSubmitGuess = {},
+                        onCheatVote = { controller.takhtehGachiMarkTeamResult(false, true) },
+                        onMarkTeamResult = { ok, cheat -> controller.takhtehGachiMarkTeamResult(ok, cheat) },
+                        onStealGuess = { ok -> controller.takhtehGachiStealGuess(ok) }
+                    )
                 )
-            )
+            }
         }
         BluffConstants.GAME_ID -> {
             val state = snapshot.activeBluffState ?: return

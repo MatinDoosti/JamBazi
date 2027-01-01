@@ -737,7 +737,7 @@ object GameQuickGuideCatalog {
         ),
         GameQuickGuide(
             gameId = "tajer_shahr",
-            titleFa = "مونوپولی",
+            titleFa = "تاجر شهر",
             estimatedReadSeconds = 35,
             goalFa = "با خرید شهرهای ایران، تکمیل انحصارهای رنگی و ساخت کاروانسرا، آخرین تاجر باقی‌مانده یا ثروتمندترین بازیکن شوید.",
             steps = listOf(

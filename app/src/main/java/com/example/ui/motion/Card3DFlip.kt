@@ -43,6 +43,7 @@ fun Card3DFlip(
     val flipScale = 1f + midFlipFactor * 0.08f
     val dynamicElevation = (4f + midFlipFactor * 14f) * density
 
+    val seamFadeAlpha = (abs(rotation - 90f) / 14f).coerceIn(0f, 1f)
     Box(
         modifier = modifier.graphicsLayer {
             rotationY = rotation
@@ -50,10 +51,11 @@ fun Card3DFlip(
             scaleY = flipScale
             shadowElevation = dynamicElevation
             cameraDistance = 12f * density
+            alpha = seamFadeAlpha
         },
         contentAlignment = Alignment.Center
     ) {
-        if (rotation <= 90f) {
+        if (rotation < 90f) {
             backContent()
         } else {
             Box(

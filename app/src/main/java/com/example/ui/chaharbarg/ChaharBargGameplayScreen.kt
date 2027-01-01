@@ -1340,7 +1340,7 @@ fun ChaharBargGameplayScreen(
                         backgroundColor = if (showSurBanner) Color(0xF0523205) else Color(0xE60B2B21),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = if (isCompactViewport) 6.dp else 12.dp)
+                            .padding(top = if (isCompactViewport) 44.dp else 62.dp)
                             .zIndex(24f)
                     )
 
@@ -2088,8 +2088,8 @@ fun ChaharBargGameplayScreen(
                 onDismissStrip = { isEmoteStripOpen = false },
                 peripheralSeatLayout = true,
                 topClearance = if (isCompactViewport) 48.dp else 56.dp,
-                bottomStripClearance = if (isCompactViewport) 118.dp else 136.dp,
-                bottomBubbleClearance = if (isCompactViewport) 124.dp else 142.dp,
+                bottomStripClearance = if (isCompactViewport) 194.dp else 222.dp,
+                bottomBubbleClearance = if (isCompactViewport) 200.dp else 228.dp,
                 compactViewport = isCompactViewport
             )
             TabletopDealingOverlay(

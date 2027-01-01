@@ -100,13 +100,13 @@ internal class PassAndPlayFootballRunner(
         )
     }
 
-    fun stepBotTurn(): Boolean {
+    fun computeBotShot(): com.example.game.football.FootballBotShot? {
         val st = sm.state
-        if (st.phase != FootballPhase.PLAYING) return false
-        val botId = st.activePlayerId.takeIf { it in botPlayerIds } ?: return false
-        val botTeam = st.teamOf(botId) ?: return false
+        if (st.phase != FootballPhase.PLAYING) return null
+        val botId = st.activePlayerId.takeIf { it in botPlayerIds } ?: return null
+        val botTeam = st.teamOf(botId) ?: return null
         val rng = Random(st.sequenceNumber * 131L xor botId.value.hashCode().toLong())
-        val shot = FootballBotAi.chooseShot(
+        return FootballBotAi.chooseShot(
             world = st.world,
             botTeam = botTeam,
             capsPerTeam = st.config.variant.capsPerTeam,
@@ -114,6 +114,18 @@ internal class PassAndPlayFootballRunner(
             difficulty = botDifficulty,
             rng = rng
         )
-        return flickShot(shot.capIndex, shot.quantizedVx, shot.quantizedVy)
+    }
+
+    fun stepBotTurn(): Boolean {
+        val shot = computeBotShot() ?: return false
+        if (flickShot(shot.capIndex, shot.quantizedVx, shot.quantizedVy)) return true
+        // Guaranteed safe fallback so the bot never stalls on a dead angle or rejected vector
+        val st = sm.state
+        val capsPerTeam = st.config.variant.capsPerTeam
+        val team = st.teamOf(st.activePlayerId) ?: return false
+        val fallbackCap = if (team == com.example.game.football.FootballTeam.BOTTOM_ONE) 0 else capsPerTeam
+        val dirY = if (team == com.example.game.football.FootballTeam.BOTTOM_ONE) -600f else 600f
+        val (qx, qy) = com.example.game.football.FootballPhysicsEngine.quantizeVelocity(320f, dirY)
+        return flickShot(fallbackCap, qx, qy)
     }
 }

@@ -955,7 +955,7 @@ fun RoomLobbyScreen(
                             .getOrElse { TriviaRulesConfig() }
                     }
                     val fallbackTitle = when {
-                        isTajerShahr -> "مونوپولی"
+                        isTajerShahr -> "تاجر شهر"
                         isChess -> "شطرنج"
                         isBattleship -> "نبرد دریایی"
                         isFootball -> "فوتبال انگشتی"

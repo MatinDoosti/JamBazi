@@ -240,8 +240,6 @@ class SpyVariantsUiRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("spy_discussion_list")
-            .performScrollToNode(hasTestTag("spy_sheriff_shoot_button"))
         composeRule.onNodeWithTag("spy_sheriff_shoot_button").performClick()
         composeRule.waitForIdle()
 

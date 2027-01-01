@@ -299,8 +299,6 @@ class SpyUiRobolectricTest {
             )
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("spy_discussion_list")
-            .performScrollToNode(hasTestTag("spy_voluntary_guess_button"))
         composeRule.onNodeWithTag("spy_voluntary_guess_button").assertIsDisplayed()
 
         // 4. VOTING screen: cast confirm accusation vote

@@ -1767,7 +1767,9 @@ fun LiveSessionScreen(
     } else if (isSoloAiMode) {
         // Zero LAN lobby flash on Solo-AI launch or exit: show sleek parlor table-setup screen directly
         SoloMatchLaunchingScreen(
+            gameId = resolvedGameId,
             gameTitleFa = availableGames.firstOrNull { it.id == resolvedGameId }?.titleFa,
+            errorFa = uiState.effectiveErrorFa,
             onCancelToHome = onLeaveRoomGracefully,
             modifier = modifier
         )
@@ -2217,10 +2219,20 @@ private fun LobbyPartyStatsModalSheet(
 
 @Composable
 private fun SoloMatchLaunchingScreen(
+    gameId: String,
     gameTitleFa: String?,
+    errorFa: String? = null,
     onCancelToHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val subtitleFa = when (gameId) {
+        com.example.game.mensch.MenschConstants.GAME_ID ->
+            "در حال نشاندن ربات‌های هوشمند و چیدن مهره‌ها روی صفحه"
+        DotsAndBoxesConstants.GAME_ID ->
+            "در حال نشاندن ربات‌های هوشمند و آماده‌سازی صفحه بازی"
+        else ->
+            "در حال نشاندن ربات‌های هوشمند و بُر زدن کارت‌ها"
+    }
     com.example.ui.theme.GameTableBackground(
         theme = com.example.ui.theme.GameSurfaceTheme.ROYAL_PARLOR,
         modifier = modifier
@@ -2256,10 +2268,17 @@ private fun SoloMatchLaunchingScreen(
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                     )
                     Text(
-                        text = "در حال نشاندن ربات‌های هوشمند و بُر زدن کارت‌ها",
+                        text = subtitleFa,
                         style = MaterialTheme.typography.bodySmall,
                         color = androidx.compose.ui.graphics.Color(0xFFD6E2EA)
                     )
+                    if (!errorFa.isNullOrBlank()) {
+                        Text(
+                            text = errorFa,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = androidx.compose.ui.graphics.Color(0xFFFFB4AB)
+                        )
+                    }
                     OutlinedButton(onClick = onCancelToHome) {
                         Text("بازگشت به خانه", color = androidx.compose.ui.graphics.Color(0xFFFFF4D6))
                     }

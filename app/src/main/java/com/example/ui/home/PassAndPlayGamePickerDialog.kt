@@ -1490,6 +1490,67 @@ fun PassAndPlaySetupSheet(
                             .testTag("pass_and_play_player_name_$index")
                     )
                 }
+                if (option.gameId == com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID) {
+                    val blueMembers = (0 until playerCount).filter { it % 2 == 0 }.map { idx ->
+                        playerNames[idx].trim().ifEmpty { "بازیکن ${PersianDigits.format(idx + 1)}" }
+                    }
+                    val goldMembers = (0 until playerCount).filter { it % 2 == 1 }.map { idx ->
+                        playerNames[idx].trim().ifEmpty { "بازیکن ${PersianDigits.format(idx + 1)}" }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("takhteh_gachi_team_preview"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFF1E3A8A).copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, Color(0xFF60A5FA).copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "تیم آبی (${PersianDigits.format(blueMembers.size)})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFF93C5FD)
+                                )
+                                Text(
+                                    text = blueMembers.joinToString("، "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFF78350F).copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "تیم طلایی (${PersianDigits.format(goldMembers.size)})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFFFDE68A)
+                                )
+                                Text(
+                                    text = goldMembers.joinToString("، "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

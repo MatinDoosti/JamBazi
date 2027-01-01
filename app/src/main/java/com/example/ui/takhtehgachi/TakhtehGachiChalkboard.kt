@@ -333,18 +333,62 @@ private fun DrawScope.drawChalkStroke(stroke: ChalkStroke, slateColor: Color) {
     )
 
     if (!stroke.isEraser) {
-        // هاله گرد گچ اطراف خط
+        // لایه‌های گرد گچ و بافت زبر برای حس واقعی تخته گچی (به جای خط پلاستیکی صاف)
         drawPath(
             path = path,
-            color = baseColor.copy(alpha = 0.24f),
-            style = Stroke(width = strokePx * 1.48f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            color = baseColor.copy(alpha = 0.20f),
+            style = Stroke(width = strokePx * 1.56f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
+        drawPath(
+            path = path,
+            color = baseColor.copy(alpha = 0.34f),
+            style = Stroke(
+                width = strokePx * 1.18f,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                    floatArrayOf(strokePx * 1.4f, strokePx * 0.55f),
+                    phase = (stroke.strokeSeq % 7) * 1.5f
+                )
+            )
+        )
+        // ذرات گرد گچ روی مسیر خط
+        val stride = (pts.size / 18).coerceAtLeast(1)
+        var s = stroke.strokeSeq.toLong() * 2654435761L + 17L
+        for (i in pts.indices step stride) {
+            s = s * 6364136223846793005L + 1442695040888963407L
+            val jx = (((s ushr 16) and 0xFF).toFloat() / 255f - 0.5f) * strokePx * 1.35f
+            s = s * 6364136223846793005L + 1442695040888963407L
+            val jy = (((s ushr 16) and 0xFF).toFloat() / 255f - 0.5f) * strokePx * 1.35f
+            val px = pts[i].x / TakhtehGachiStrokeCodec.COORD_MAX.toFloat() * size.width + jx
+            val py = pts[i].y / TakhtehGachiStrokeCodec.COORD_MAX.toFloat() * size.height + jy
+            drawCircle(
+                color = baseColor.copy(alpha = 0.36f),
+                radius = (strokePx * 0.16f).coerceAtLeast(1.1f),
+                center = Offset(px, py)
+            )
+        }
     }
     drawPath(
         path = path,
-        color = if (stroke.isEraser) baseColor else baseColor.copy(alpha = 0.94f),
+        color = if (stroke.isEraser) baseColor else baseColor.copy(alpha = 0.88f),
         style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
+    if (!stroke.isEraser) {
+        drawPath(
+            path = path,
+            color = baseColor.copy(alpha = 0.45f),
+            style = Stroke(
+                width = strokePx * 0.52f,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                    floatArrayOf(strokePx * 0.9f, strokePx * 0.7f),
+                    phase = 3f
+                )
+            )
+        )
+    }
 }
 
 /**
@@ -379,11 +423,11 @@ fun TakhtehGachiToolbar(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TakhtehGachiPalette.ChalkColors.forEachIndexed { idx, color ->
@@ -410,11 +454,11 @@ fun TakhtehGachiToolbar(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TakhtehGachiPalette.StrokeWidthsDp.forEachIndexed { idx, wDp ->

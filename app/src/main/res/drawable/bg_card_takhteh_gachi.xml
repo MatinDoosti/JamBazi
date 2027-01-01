@@ -1,146 +1,160 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="320dp"
     android:height="200dp"
     android:viewportWidth="320"
     android:viewportHeight="200">
 
-    <!-- Warm Walnut / Beechwood Outer Frame -->
-    <path android:pathData="M0,0 L320,0 L320,200 L0,200 Z">
-        <aapt:attr name="android:fillColor">
-            <linearGradient
-                android:type="linear"
-                android:startX="0"
-                android:startY="0"
-                android:endX="320"
-                android:endY="200">
-                <item android:color="#FF9A6639" android:offset="0.0" />
-                <item android:color="#FF6B4223" android:offset="0.5" />
-                <item android:color="#FF472914" android:offset="1.0" />
-            </linearGradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Classic Green Chalkboard Slate -->
-    <path android:pathData="M14,12 L306,12 L306,168 L14,168 Z">
-        <aapt:attr name="android:fillColor">
-            <radialGradient
-                android:type="radial"
-                android:centerX="155"
-                android:centerY="84"
-                android:gradientRadius="200">
-                <item android:color="#FF295239" android:offset="0.0" />
-                <item android:color="#FF1F3D2B" android:offset="0.6" />
-                <item android:color="#FF12261A" android:offset="1.0" />
-            </radialGradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Subtle Chalk Dust Smudges -->
+    <!-- Deep Walnut Frame with Layered Warm Studio Bevel (no aapt:attr) -->
     <path
-        android:pathData="M56,56 C96,38 148,72 198,48 C228,34 260,54 274,78 C242,102 184,82 132,108 C88,128 48,96 56,56 Z"
+        android:pathData="M0,0 L320,0 L320,200 L0,200 Z"
+        android:fillColor="#FF6B3E1C" />
+    <path
+        android:pathData="M0,0 L320,0 L320,9 L0,9 Z"
+        android:fillColor="#FFB27641" />
+    <path
+        android:pathData="M0,0 L11,0 L11,200 L0,200 Z"
+        android:fillColor="#FF8E582C" />
+    <path
+        android:pathData="M309,0 L320,0 L320,200 L309,200 Z"
+        android:fillColor="#FF482510" />
+    <path
+        android:pathData="M0,190 L320,190 L320,200 L0,200 Z"
+        android:fillColor="#FF351A0A" />
+
+    <!-- Recessed Inner Wood Molding -->
+    <path
+        android:pathData="M10,8 L310,8 L310,170 L10,170 Z"
+        android:fillColor="#FF2E1709" />
+
+    <!-- Authentic Dusty Slate Green Chalkboard (Layered Solid Ovals) -->
+    <path
+        android:pathData="M14,12 L306,12 L306,166 L14,166 Z"
+        android:fillColor="#FF11291C" />
+    <path
+        android:pathData="M156,78 m-142,0 a142,78 0 1,0 284,0 a142,78 0 1,0 -284,0"
+        android:fillColor="#FF1B3F2B" />
+    <path
+        android:pathData="M154,74 m-108,0 a108,60 0 1,0 216,0 a108,60 0 1,0 -216,0"
+        android:fillColor="#FF28553B" />
+    <path
+        android:pathData="M152,68 m-72,0 a72,42 0 1,0 144,0 a72,42 0 1,0 -144,0"
+        android:fillColor="#FF366C4D" />
+
+    <!-- Overhead Classroom Lamp Cone Glow (Layered Translucent Polygons) -->
+    <path
+        android:pathData="M56,12 L264,12 L292,150 L28,150 Z"
+        android:fillColor="#14FFF6CC" />
+    <path
+        android:pathData="M88,12 L232,12 L254,108 L66,108 Z"
+        android:fillColor="#18FFF6CC" />
+
+    <!-- Layered Chalk Dust & Eraser Smudge Clouds -->
+    <path
+        android:pathData="M44,50 C88,30 148,70 202,42 C236,24 272,52 284,82 C250,108 186,84 128,112 C84,132 42,96 44,50 Z"
+        android:fillColor="#18F5F7F2" />
+    <path
+        android:pathData="M96,118 C142,102 192,140 250,114 C266,136 226,158 176,152 C122,146 78,140 96,118 Z"
         android:fillColor="#14F5F7F2" />
-    <path
-        android:pathData="M96,120 C138,108 182,138 242,118 C258,136 226,156 176,152 C122,148 80,140 96,120 Z"
-        android:fillColor="#10F5F7F2" />
 
-    <!-- Inner Frame Bevel Line -->
+    <!-- Subtle Corner Brass Mount Plates -->
     <path
-        android:pathData="M14,12 L306,12 L306,168 L14,168 Z"
-        android:fillColor="#00000000"
-        android:strokeColor="#662B1609"
+        android:pathData="M18,16 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0"
+        android:fillColor="#CCD9A74A" />
+    <path
+        android:pathData="M302,16 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0"
+        android:fillColor="#CCD9A74A" />
+
+    <!-- Soft Dusty Chalk Sun Glow + Crisp Sketch -->
+    <path
+        android:pathData="M78,56 m-24,0 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0"
+        android:fillColor="#1AFFE680" />
+    <path
+        android:pathData="M78,56 m-15,0 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0"
+        android:fillColor="#33FFE680"
+        android:strokeColor="#F0FFE680"
         android:strokeWidth="2.5" />
-
-    <!-- Chalk Sketch: Sun & Clouds -->
     <path
-        android:pathData="M78,54 m-15,0 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0"
-        android:fillColor="#1AFFE680"
-        android:strokeColor="#D9FFE680"
-        android:strokeWidth="2.4" />
-    <path
-        android:pathData="M78,31 L78,24 M78,77 L78,84 M55,54 L48,54 M101,54 L108,54 M62,38 L57,33 M94,38 L99,33 M62,70 L57,75 M94,70 L99,75"
-        android:strokeColor="#CCFFE680"
+        android:pathData="M78,33 L78,24 M78,79 L78,88 M55,56 L46,56 M101,56 L110,56 M61,39 L55,33 M95,39 L101,33 M61,73 L55,79 M95,73 L101,79"
+        android:strokeColor="#E0FFE680"
         android:strokeWidth="2.2"
         android:strokeLineCap="round" />
 
-    <!-- Chalk Sketch: Swirl Curve + Question Spark -->
+    <!-- Dusty Chalk Flight Curve + Playful Question Mark -->
     <path
-        android:pathData="M126,118 Q154,68 184,108 T242,76"
+        android:pathData="M124,118 Q154,64 186,108 T244,74"
         android:fillColor="#00000000"
-        android:strokeColor="#E0F5F7F2"
+        android:strokeColor="#40F5F7F2"
+        android:strokeWidth="7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M124,118 Q154,64 186,108 T244,74"
+        android:fillColor="#00000000"
+        android:strokeColor="#F0F5F7F2"
         android:strokeWidth="3.2"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M244,44 Q256,36 266,46 Q273,54 260,64 L256,70"
+        android:pathData="M244,44 Q256,34 268,46 Q275,55 260,65 L256,72"
         android:fillColor="#00000000"
-        android:strokeColor="#D97DD3FC"
+        android:strokeColor="#3A7DD3FC"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M244,44 Q256,34 268,46 Q275,55 260,65 L256,72"
+        android:fillColor="#00000000"
+        android:strokeColor="#F27DD3FC"
         android:strokeWidth="3"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M256,79 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
-        android:fillColor="#E07DD3FC" />
+        android:pathData="M256,82 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#F27DD3FC" />
 
-    <!-- Chalk Sketch: Little Star -->
+    <!-- Pastel Chalk Star -->
     <path
-        android:pathData="M180,38 L184,48 L195,49 L187,56 L189,67 L180,61 L171,67 L173,56 L165,49 L176,48 Z"
-        android:fillColor="#1FFDA4AF"
-        android:strokeColor="#D9FDA4AF"
-        android:strokeWidth="2"
+        android:pathData="M180,36 L185,48 L198,49 L188,57 L191,70 L180,62 L169,70 L172,57 L162,49 L175,48 Z"
+        android:fillColor="#38FDA4AF"
+        android:strokeColor="#F2FDA4AF"
+        android:strokeWidth="2.1"
         android:strokeLineJoin="round" />
 
-    <!-- Chalk Sketch: House -->
+    <!-- Chalk House Sketch with Glowing Window -->
     <path
-        android:pathData="M106,128 L128,108 L150,128 L150,152 L106,152 Z"
-        android:fillColor="#1486EFAC"
-        android:strokeColor="#CCF5F7F2"
+        android:pathData="M106,126 L130,104 L154,126 L154,152 L106,152 Z"
+        android:fillColor="#2686EFAC"
+        android:strokeColor="#E6F5F7F2"
         android:strokeWidth="2.2"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M123,152 L123,136 L133,136 L133,152"
-        android:fillColor="#00000000"
-        android:strokeColor="#CC86EFAC"
+        android:pathData="M124,152 L124,136 L136,136 L136,152"
+        android:fillColor="#33FFE680"
+        android:strokeColor="#E686EFAC"
         android:strokeWidth="2" />
 
-    <!-- Chalk Sketch: Mint Spark Dots -->
+    <!-- Floating Chalk Dust Sparkles -->
     <path
-        android:pathData="M48,118 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 M274,128 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 M222,138 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0"
-        android:fillColor="#B3FDBA74" />
+        android:pathData="M48,118 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 M274,128 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0 M220,138 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0 M142,42 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M214,62 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0"
+        android:fillColor="#DDFDBA74" />
 
-    <!-- Wooden Bottom Chalk Tray -->
-    <path android:pathData="M8,168 L312,168 L312,188 L8,188 Z">
-        <aapt:attr name="android:fillColor">
-            <linearGradient
-                android:type="linear"
-                android:startX="0"
-                android:startY="168"
-                android:endX="0"
-                android:endY="188">
-                <item android:color="#FFB37C48" android:offset="0.0" />
-                <item android:color="#FF784824" android:offset="1.0" />
-            </linearGradient>
-        </aapt:attr>
-    </path>
+    <!-- Sculpted Wooden Chalk Tray (Layered Solid Bevel) -->
+    <path
+        android:pathData="M8,166 L312,166 L312,190 L8,190 Z"
+        android:fillColor="#FF8E572A" />
+    <path
+        android:pathData="M8,166 L312,166 L312,172 L8,172 Z"
+        android:fillColor="#FFD1945A" />
+    <path
+        android:pathData="M8,181 L312,181 L312,190 L8,190 Z"
+        android:fillColor="#FF542D12" />
 
-    <!-- Pastel Chalk Sticks Resting on Tray -->
-    <path
-        android:pathData="M44,173 L78,173 L78,180 L44,180 Z"
-        android:fillColor="#FFF5F7F2" />
-    <path
-        android:pathData="M86,174 L112,174 L112,180 L86,180 Z"
-        android:fillColor="#FFFFE680" />
-    <path
-        android:pathData="M120,174 L144,174 L144,180 L120,180 Z"
-        android:fillColor="#FF7DD3FC" />
-    <path
-        android:pathData="M152,174 L176,174 L176,180 L152,180 Z"
-        android:fillColor="#FFFDA4AF" />
+    <!-- Pastel Chalk Sticks with Contact Shadows -->
+    <path android:pathData="M42,175 L80,175 L80,183 L42,183 Z" android:fillColor="#44000000" />
+    <path android:pathData="M40,172 L78,172 L78,180 L40,180 Z" android:fillColor="#FFF5F7F2" />
+    <path android:pathData="M86,173 L114,173 L114,180 L86,180 Z" android:fillColor="#FFFFE680" />
+    <path android:pathData="M122,173 L148,173 L148,180 L122,180 Z" android:fillColor="#FF7DD3FC" />
+    <path android:pathData="M156,173 L182,173 L182,180 L156,180 Z" android:fillColor="#FFFDA4AF" />
 
-    <!-- Felt Chalkboard Eraser on Right of Tray -->
-    <path
-        android:pathData="M236,166 L278,166 L278,180 L236,180 Z"
-        android:fillColor="#FF3F2614" />
-    <path
-        android:pathData="M236,166 L278,166 L278,172 L236,172 Z"
-        android:fillColor="#FF9E6B3E" />
+    <!-- Detailed Felt Eraser with Wood Grip -->
+    <path android:pathData="M234,176 L282,176 L282,184 L234,184 Z" android:fillColor="#55000000" />
+    <path android:pathData="M234,164 L280,164 L280,180 L234,180 Z" android:fillColor="#FF3B2212" />
+    <path android:pathData="M234,164 L280,164 L280,171 L234,171 Z" android:fillColor="#FFB47B47" />
 </vector>
