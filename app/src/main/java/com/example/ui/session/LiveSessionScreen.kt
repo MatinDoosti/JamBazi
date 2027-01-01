@@ -288,6 +288,8 @@ fun LiveSessionScreen(
     onSaveChessConfig: (com.example.game.chess.ChessRulesConfig) -> Unit = {},
     onSaveFootballConfig: (com.example.game.football.FootballRulesConfig) -> Unit = {},
     onSaveSnakesAndLaddersConfig: (com.example.game.snakesandladders.SnakesAndLaddersRulesConfig) -> Unit = {},
+    onSaveBluffConfig: (com.example.game.bluff.BluffRulesConfig) -> Unit = {},
+    onSaveGolYaPoochConfig: (com.example.game.golyapooch.GolYaPoochRulesConfig) -> Unit = {},
     onSaveTakhtehGachiConfig: (com.example.game.takhtehgachi.TakhtehGachiConfig) -> Unit = {},
     onStartMatch: () -> Unit,
     onKickPlayer: (PlayerId) -> Unit,
@@ -546,7 +548,9 @@ fun LiveSessionScreen(
             uiState.showBattleshipSettingsSheet ||
             uiState.showChessSettingsSheet ||
             uiState.showFootballSettingsSheet ||
-            uiState.showSnakesAndLaddersSettingsSheet
+            uiState.showSnakesAndLaddersSettingsSheet ||
+            uiState.showBluffSettingsSheet ||
+            uiState.showGolYaPoochSettingsSheet
         )
     val isMatchFinishedNow = room.phase == RoomPhase.IN_MATCH && (
         esmState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ||
@@ -903,6 +907,26 @@ fun LiveSessionScreen(
         com.example.ui.snakesandladders.SnakesAndLaddersSettingsSheet(
             currentConfig = currentConfig,
             onApply = onSaveSnakesAndLaddersConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showBluffSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.bluff.BluffRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.bluff.BluffRulesConfig() }
+        }
+        com.example.ui.bluff.BluffSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveBluffConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showGolYaPoochSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.golyapooch.GolYaPoochRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.golyapooch.GolYaPoochRulesConfig() }
+        }
+        com.example.ui.golyapooch.GolYaPoochSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveGolYaPoochConfig,
             onDismiss = onCloseEsmFamilSettings
         )
     } else if (room.phase == RoomPhase.IN_MATCH && menschState != null) {

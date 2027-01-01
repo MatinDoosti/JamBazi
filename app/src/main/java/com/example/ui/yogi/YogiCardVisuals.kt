@@ -1,7 +1,6 @@
 package com.example.ui.yogi
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -556,13 +555,17 @@ fun YogiPoseIllustration(
     }
     val ink = if (onLightWell) YogiDeckPalette.InkOnCard else MaterialTheme.colorScheme.onSurface
 
-    Canvas(modifier = modifier) {
-        drawYogiPoseGraphic(
-            poseIconType = poseIconType,
-            accent = accent,
-            secondary = secondary,
-            ink = ink,
-            onCardContrast = YogiCardOnVivid,
-        )
-    }
+    Box(
+        modifier = modifier.drawWithCache {
+            onDrawBehind {
+                drawYogiPoseGraphic(
+                    poseIconType = poseIconType,
+                    accent = accent,
+                    secondary = secondary,
+                    ink = ink,
+                    onCardContrast = YogiCardOnVivid,
+                )
+            }
+        }
+    )
 }

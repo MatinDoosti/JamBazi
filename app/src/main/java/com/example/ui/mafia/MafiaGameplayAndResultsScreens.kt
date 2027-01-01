@@ -78,6 +78,9 @@ import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.HoldToRevealSecretCard
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
@@ -116,6 +119,8 @@ fun MafiaGameplayAndResultsScreen(
     var showRolePeekDialog by remember { mutableStateOf(false) }
     var showLeaveConfirm by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
+    var lastTickSec by remember(mafiaState.phase, mafiaState.dayRound) { mutableStateOf<Int?>(null) }
 
     BackHandler {
         when {
@@ -139,14 +144,24 @@ fun MafiaGameplayAndResultsScreen(
         }
         when (mafiaState.phase) {
             MafiaPhase.FINISHED -> {
-                haptics.accentPulse()
+                haptics.celebrationBurst()
                 GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
             }
-            MafiaPhase.NIGHT_ACTIONS,
+            MafiaPhase.NIGHT_ACTIONS -> {
+                haptics.revealHeartbeat()
+                GameSfxSynthesizer.play(GameSfxCue.CARD_PASS_WHOOSH)
+            }
+            MafiaPhase.MORNING_REPORT -> {
+                if (mafiaState.lastMorningReport?.eliminatedPlayerIds?.isNotEmpty() == true) {
+                    haptics.wrongThud()
+                    GameSfxSynthesizer.play(GameSfxCue.BLUFF_EXPOSE_STING)
+                } else {
+                    haptics.accentPulse()
+                }
+            }
             MafiaPhase.DAY_DISCUSSION,
             MafiaPhase.DAY_VOTING,
-            MafiaPhase.ELIMINATION_VOTE,
-            MafiaPhase.MORNING_REPORT -> haptics.accentPulse()
+            MafiaPhase.ELIMINATION_VOTE -> haptics.accentPulse()
             else -> Unit
         }
     }
@@ -286,6 +301,11 @@ fun MafiaGameplayAndResultsScreen(
                                 }
                             }
                             LocalSessionChatAction.current?.invoke()
+                            TabletopEmoteTriggerButton(
+                                isOpen = isEmoteStripOpen,
+                                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                                compact = isCompactViewport
+                            )
                             Box {
                                 IconButton(
                                     onClick = {
@@ -577,6 +597,36 @@ fun MafiaGameplayAndResultsScreen(
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .zIndex(18f),
+            )
+
+            ShockwaveRippleOverlay(
+                triggerKey = "${mafiaState.phase.name}:${mafiaState.dayRound}",
+                ringColor = when (mood) {
+                    MafiaNoirMood.NIGHT -> Color(0xFF818CF8)
+                    MafiaNoirMood.TRIAL -> MafiaNoirPalette.CrimsonBright
+                    else -> MafiaNoirPalette.BrassBright
+                },
+                ringCount = 2,
+                enabled = animationsEnabled,
+                modifier = Modifier.zIndex(17f)
+            )
+
+            LaunchedEffect(remainingMs, mafiaState.phase) {
+                val sec = remainingMs?.let { (it / 1000L).toInt() } ?: return@LaunchedEffect
+                if (mafiaState.phase != MafiaPhase.FINISHED && sec in 1..10 && sec != lastTickSec) {
+                    lastTickSec = sec
+                    GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_URGENT)
+                }
+            }
+
+            TabletopEmoteOverlayLayer(
+                localPlayerId = snapshot.localPlayerId,
+                seatOrder = mafiaState.participants.keys.toList(),
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                topClearance = 56.dp,
+                bottomStripClearance = 96.dp,
+                bottomBubbleClearance = 108.dp
             )
 
             ConfettiCannonOverlay(

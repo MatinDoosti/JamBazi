@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
@@ -66,6 +67,8 @@ import com.example.game.golyapooch.GolYaPoochTeam
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
@@ -115,6 +118,7 @@ fun GolYaPoochGameplayScreen(
     var teamPoochMode by remember(safeState.roundNumber, safeState.phase) { mutableStateOf(false) }
     var pendingHandAction by remember(safeState.roundNumber, safeState.phase) { mutableStateOf<PendingHandAction?>(null) }
     var showShahGolInfoSheet by remember { mutableStateOf(false) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
     var revealBurstTrigger by remember { mutableIntStateOf(0) }
     var popupTrigger by remember { mutableIntStateOf(0) }
     var popupText by remember { mutableStateOf("") }
@@ -165,8 +169,8 @@ fun GolYaPoochGameplayScreen(
                             popupPositive = false
                             popupTrigger++
                             revealCeremonyBanner = safeState.sequenceNumber to "شاه‌گل!"
-                            haptics.accentPulse()
-                            GameSfxSynthesizer.play(GameSfxCue.COIN_PAY)
+                            haptics.wrongThud()
+                            GameSfxSynthesizer.play(GameSfxCue.BLUFF_EXPOSE_STING)
                         }
                         else -> {
                             popupText = if (reveal.pointsAwarded > 0) {
@@ -177,8 +181,8 @@ fun GolYaPoochGameplayScreen(
                             popupPositive = false
                             popupTrigger++
                             revealCeremonyBanner = safeState.sequenceNumber to "پوچ شد!"
-                            haptics.accentPulse()
-                            GameSfxSynthesizer.play(GameSfxCue.CHESS_MOVE)
+                            haptics.wrongThud()
+                            GameSfxSynthesizer.play(GameSfxCue.WRONG_BUZZ)
                         }
                     }
                 }
@@ -194,7 +198,7 @@ fun GolYaPoochGameplayScreen(
             }
             GolYaPoochPhase.MATCH_FINISHED -> {
                 revealBurstTrigger++
-                haptics.accentPulse()
+                haptics.celebrationBurst()
                 GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
             }
             GolYaPoochPhase.HIDING,
@@ -207,6 +211,7 @@ fun GolYaPoochGameplayScreen(
     LaunchedEffect(pendingHandAction) {
         val action = pendingHandAction ?: return@LaunchedEffect
         if (!noMotion) {
+            haptics.revealHeartbeat()
             GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL)
             val suspenseMs = when (animSpeed) {
                 GameAnimationSpeed.SLOW -> 520L
@@ -304,7 +309,9 @@ fun GolYaPoochGameplayScreen(
                             compact = isCompactLandscape,
                             onExit = onExit,
                             onOpenGuide = onOpenGuide,
-                            onOpenQuickSettings = onOpenQuickSettings
+                            onOpenQuickSettings = onOpenQuickSettings,
+                            isEmoteStripOpen = isEmoteStripOpen,
+                            onToggleEmotes = { isEmoteStripOpen = !isEmoteStripOpen }
                         )
 
                         Row(
@@ -452,7 +459,9 @@ fun GolYaPoochGameplayScreen(
                             compact = isCompactPortrait,
                             onExit = onExit,
                             onOpenGuide = onOpenGuide,
-                            onOpenQuickSettings = onOpenQuickSettings
+                            onOpenQuickSettings = onOpenQuickSettings,
+                            isEmoteStripOpen = isEmoteStripOpen,
+                            onToggleEmotes = { isEmoteStripOpen = !isEmoteStripOpen }
                         )
 
                         if (safeState.phase == GolYaPoochPhase.MATCH_FINISHED) {
@@ -637,10 +646,30 @@ fun GolYaPoochGameplayScreen(
                 }
             }
 
+            // موج ضربه‌ای طلایی هنگام کشف گُل
+            ShockwaveRippleOverlay(
+                triggerKey = if (revealBurstTrigger > 0) revealBurstTrigger else null,
+                ringColor = GolYaPoochTablePalette.BrassBright,
+                ringCount = 2,
+                enabled = !noMotion
+            )
+
             // باران کاغذرنگی هنگام قهرمانی (بدون اجرا در تست/انیمیشن خاموش)
             ConfettiCannonOverlay(
                 active = safeState.phase == GolYaPoochPhase.MATCH_FINISHED && !noMotion
             )
+
+            if (viewerPlayerId != null) {
+                TabletopEmoteOverlayLayer(
+                    localPlayerId = viewerPlayerId,
+                    seatOrder = safeState.participants.map { it.playerId },
+                    isStripOpen = isEmoteStripOpen,
+                    onDismissStrip = { isEmoteStripOpen = false },
+                    topClearance = 56.dp,
+                    bottomStripClearance = 108.dp,
+                    bottomBubbleClearance = 118.dp
+                )
+            }
 
             // برگه اطلاعات قانون شاه‌گل با اسکریم مستقل (بدون ادغام Semantics)
             if (showShahGolInfoSheet) {
@@ -985,7 +1014,8 @@ private fun GolYaPoochActionDock(
                 }
             } else if (canTakZarb) {
                 ModeTogglePill(
-                    text = if (useTakZarb) "⚡ تک‌ضرب طلایی ×${gypBidiIsolate(PersianDigits.format(2))} فعال" else "فعال‌سازی تک‌ضرب ×${gypBidiIsolate(PersianDigits.format(2))}",
+                    text = if (useTakZarb) "تک‌ضرب طلایی ×${gypBidiIsolate(PersianDigits.format(2))} فعال" else "فعال‌سازی تک‌ضرب ×${gypBidiIsolate(PersianDigits.format(2))}",
+                    leadingIcon = Icons.Filled.Bolt,
                     selected = useTakZarb,
                     accent = GolYaPoochTablePalette.BrassMid,
                     compact = compact,
@@ -1086,8 +1116,16 @@ private fun ModeTogglePill(
     compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
+    val contentColor = if (!enabled) {
+        Color(0x66FFFFFF)
+    } else if (selected && accent == GolYaPoochTablePalette.BrassMid) {
+        GolYaPoochTablePalette.WalnutDeep
+    } else {
+        Color.White
+    }
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -1100,10 +1138,19 @@ private fun ModeTogglePill(
             color = if (selected) GolYaPoochTablePalette.IvoryCream else GolYaPoochTablePalette.BrassMid.copy(alpha = 0.45f)
         )
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             modifier = Modifier.padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 6.dp)
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                )
+            }
             Text(
                 text = text,
                 style = gypTightTextStyle(
@@ -1113,13 +1160,7 @@ private fun ModeTogglePill(
                     tabularNums = true
                 ),
                 fontWeight = FontWeight.ExtraBold,
-                color = if (!enabled) {
-                    Color(0x66FFFFFF)
-                } else if (selected && accent == GolYaPoochTablePalette.BrassMid) {
-                    GolYaPoochTablePalette.WalnutDeep
-                } else {
-                    Color.White
-                },
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

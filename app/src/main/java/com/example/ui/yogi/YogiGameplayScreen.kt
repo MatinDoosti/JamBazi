@@ -80,8 +80,11 @@ import com.example.session.SyncedTimerKeys
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.ShockwaveRippleOverlay
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.SyncedCountdownProgressBar
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
@@ -162,18 +165,47 @@ fun YogiGameplayScreen(
     }
 
     val animSpeed = LocalGameAnimationSpeed.current
-    var yogiCeremonyBanner by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var yogiCeremonySeq by remember { mutableIntStateOf(0) }
-    var skipInitialPoseFlip by remember { mutableStateOf(ygState.phase == YogiPhase.POSE_ADOPT) }
+    var isEmoteStripOpen by remember(ygState.matchId) { mutableStateOf(false) }
+    var lastTimerTickSec by remember(ygState.matchId, ygState.turnSequenceNumber) { mutableStateOf<Int?>(null) }
+    var yogiCeremonyBanner by remember(ygState.matchId) { mutableStateOf<Pair<Int, String>?>(null) }
+    var yogiCeremonySeq by remember(ygState.matchId) { mutableIntStateOf(0) }
+    var yogiShockwaveKey by remember(ygState.matchId) { mutableIntStateOf(0) }
+    var skipInitialPoseFlip by remember(ygState.matchId) { mutableStateOf(ygState.phase == YogiPhase.POSE_ADOPT) }
     LaunchedEffect(ygState.phase, ygState.turnSequenceNumber, animationsEnabled) {
         if (ygState.phase != YogiPhase.POSE_ADOPT) {
             skipInitialPoseFlip = false
         }
-        if (animationsEnabled) {
-            when (ygState.phase) {
-                YogiPhase.POSE_ADOPT -> yogiCeremonyBanner = (++yogiCeremonySeq) to "ژست جدید!"
-                YogiPhase.SUDDEN_DEATH_HOLD -> yogiCeremonyBanner = (++yogiCeremonySeq) to "حالت مرگ ناگهانی!"
-                else -> Unit
+        when (ygState.phase) {
+            YogiPhase.POSE_ADOPT -> {
+                if (animationsEnabled) {
+                    yogiShockwaveKey++
+                    yogiCeremonyBanner = (++yogiCeremonySeq) to "ژست جدید!"
+                }
+            }
+            YogiPhase.SUDDEN_DEATH_HOLD -> {
+                haptics.revealHeartbeat()
+                playSfx(GameSfxCue.WRONG_BUZZ)
+                if (animationsEnabled) {
+                    yogiShockwaveKey++
+                    yogiCeremonyBanner = (++yogiCeremonySeq) to "حالت مرگ ناگهانی!"
+                }
+            }
+            YogiPhase.MATCH_FINISHED -> {
+                haptics.celebrationBurst()
+            }
+            else -> Unit
+        }
+    }
+    LaunchedEffect(liveRemainingMs, ygState.phase) {
+        if (ygState.phase != YogiPhase.POSE_ADOPT) return@LaunchedEffect
+        val sec = liveRemainingMs?.let { (it / 1000L).toInt() } ?: return@LaunchedEffect
+        if (sec != lastTimerTickSec && sec in 1..6) {
+            lastTimerTickSec = sec
+            if (sec <= 3) {
+                haptics.lightTap()
+                playSfx(GameSfxCue.TIMER_TICK_URGENT)
+            } else {
+                playSfx(GameSfxCue.TIMER_TICK_SOFT)
             }
         }
     }
@@ -200,6 +232,17 @@ fun YogiGameplayScreen(
         mood = mood,
         modifier = modifier.testTag("yogi_gameplay_screen"),
     ) {
+        if (ygState.phase == YogiPhase.SUDDEN_DEATH_HOLD) {
+            Surface(
+                color = Color.Transparent,
+                border = BorderStroke(3.dp, Color(0xCCEF4444)),
+                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("yogi_sudden_death_halo"),
+                content = {}
+            )
+        }
         ConfettiCannonOverlay(
             active = ygState.phase == YogiPhase.MATCH_FINISHED && animationsEnabled,
             modifier = Modifier.zIndex(20f),
@@ -282,6 +325,11 @@ fun YogiGameplayScreen(
                         }
 
                         LocalSessionChatAction.current?.invoke()
+                        TabletopEmoteTriggerButton(
+                            isOpen = isEmoteStripOpen,
+                            onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                            compact = isCompactPortrait || isLandscape
+                        )
 
                         if (liveRemainingMs != null && ygState.phase == YogiPhase.POSE_ADOPT) {
                             SyncedCountdownPill(
@@ -703,6 +751,21 @@ fun YogiGameplayScreen(
                 }
             }
         }
+        ShockwaveRippleOverlay(
+            triggerKey = if (yogiShockwaveKey > 0) yogiShockwaveKey else null,
+            ringColor = if (ygState.phase == YogiPhase.SUDDEN_DEATH_HOLD) Color(0xFFEF4444) else YogiSalonPalette.BrassBright,
+            ringCount = 2,
+            enabled = animationsEnabled
+        )
+        TabletopEmoteOverlayLayer(
+            localPlayerId = localId,
+            seatOrder = ygState.turnOrder,
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            topClearance = 56.dp,
+            bottomStripClearance = 96.dp,
+            bottomBubbleClearance = 108.dp
+        )
     }
 }
 

@@ -94,10 +94,10 @@ class SpyVariantsStateMachineAndCryptoTest {
     }
 
     @Test
-    fun similarWordCatalog_hasFortyCuratedPairsIncludingAllRequiredPairs_andCustomSerialization() {
+    fun similarWordCatalog_hasSixtyCuratedPairsIncludingAllRequiredPairs_andCustomSerialization() {
         val builtIn = SpySimilarWordCatalog.BUILT_IN_PAIRS
-        assertTrue("Expected at least 35 pairs", builtIn.size >= 35)
-        assertEquals(40, builtIn.size)
+        assertTrue("Expected at least 55 pairs", builtIn.size >= 55)
+        assertEquals(60, builtIn.size)
 
         val pairStrings = builtIn.map { it.citizenWordFa to it.spyWordFa }.toSet()
         val requiredPairs = listOf(

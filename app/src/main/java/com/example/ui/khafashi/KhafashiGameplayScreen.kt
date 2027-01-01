@@ -90,8 +90,11 @@ import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RadialBurstEffectOverlay
+import com.example.ui.components.ShockwaveRippleOverlay
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.SyncedCountdownProgressBar
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
@@ -174,14 +177,23 @@ fun KhafashiGameplayScreen(
         }
     }
     val animSpeed = LocalGameAnimationSpeed.current
-    var ruleCeremonyBanner by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var ruleCeremonySeq by remember { mutableIntStateOf(0) }
+    var isEmoteStripOpen by remember(khState.matchId) { mutableStateOf(false) }
+    var ruleCeremonyBanner by remember(khState.matchId) { mutableStateOf<Pair<Int, String>?>(null) }
+    var ruleCeremonySeq by remember(khState.matchId) { mutableIntStateOf(0) }
+    var levelUpShockwaveKey by remember(khState.matchId) { mutableIntStateOf(0) }
     LaunchedEffect(khState.phase, khState.unlockedMissionsCount, animationsEnabled) {
         if (animationsEnabled && (khState.phase == KhafashiPhase.NEW_RULE_REVEAL || khState.phase == KhafashiPhase.MISTAKE_REVIEW)) {
             haptics.accentPulse()
         }
-        if (animationsEnabled && khState.phase == KhafashiPhase.NEW_RULE_REVEAL) {
-            ruleCeremonyBanner = (++ruleCeremonySeq) to "قانون جدید اضافه شد!"
+        if (khState.phase == KhafashiPhase.NEW_RULE_REVEAL && khState.unlockedMissionsCount > 0) {
+            GameSfxSynthesizer.play(GameSfxCue.STREAK_UP)
+            if (animationsEnabled) {
+                levelUpShockwaveKey++
+                ruleCeremonyBanner = (++ruleCeremonySeq) to "قانون جدید اضافه شد!"
+            }
+        }
+        if (khState.phase == KhafashiPhase.MATCH_FINISHED) {
+            haptics.celebrationBurst()
         }
     }
     LaunchedEffect(ruleCeremonyBanner?.first, animSpeed) {
@@ -198,10 +210,17 @@ fun KhafashiGameplayScreen(
     val mistakeTrigger = if (totalMistakes > 0) "kh_mistake:$totalMistakes" else null
     val mistakeShakePx = rememberTabletopImpactShakePx(triggerKey = mistakeTrigger)
     LaunchedEffect(mistakeTrigger, animationsEnabled) {
-        if (mistakeTrigger != null && animationsEnabled) {
-            haptics.accentPulse()
-            GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+        if (mistakeTrigger != null) {
+            haptics.wrongThud()
+            GameSfxSynthesizer.play(GameSfxCue.WRONG_BUZZ)
         }
+    }
+
+    val tensionBorderColor = when {
+        khState.unlockedMissionsCount >= 18 -> KhafashiCrimsonMistake.copy(alpha = 0.65f)
+        khState.unlockedMissionsCount >= 14 -> Color(0x99F97316)
+        khState.unlockedMissionsCount >= 10 -> KhafashiAmberAccent.copy(alpha = 0.55f)
+        else -> Color.Transparent
     }
 
     val salonMood = resolveKhafashiSalonMood(khState.phase)
@@ -212,6 +231,15 @@ fun KhafashiGameplayScreen(
             .graphicsLayer { translationX = mistakeShakePx }
             .testTag("khafashi_gameplay_screen"),
     ) {
+        if (tensionBorderColor != Color.Transparent) {
+            Surface(
+                color = Color.Transparent,
+                border = BorderStroke(2.5.dp, tensionBorderColor),
+                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier.fillMaxSize(),
+                content = {}
+            )
+        }
         ConfettiCannonOverlay(
             active = khState.phase == KhafashiPhase.MATCH_FINISHED && animationsEnabled,
         )
@@ -273,6 +301,11 @@ fun KhafashiGameplayScreen(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         LocalSessionChatAction.current?.invoke()
+                        TabletopEmoteTriggerButton(
+                            isOpen = isEmoteStripOpen,
+                            onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                            compact = isCompact
+                        )
                         if (liveRemainingMs != null && khState.phase == KhafashiPhase.COUNTING) {
                             SyncedCountdownPill(
                                 remainingMs = liveRemainingMs,
@@ -1168,6 +1201,21 @@ fun KhafashiGameplayScreen(
         RadialBurstEffectOverlay(
             triggerKey = mistakeTrigger,
             colors = listOf(KhafashiCrimsonMistake, KhafashiAmberAccent),
+        )
+        ShockwaveRippleOverlay(
+            triggerKey = if (levelUpShockwaveKey > 0) levelUpShockwaveKey else null,
+            ringColor = KhafashiAmberAccent,
+            ringCount = 2,
+            enabled = animationsEnabled
+        )
+        TabletopEmoteOverlayLayer(
+            localPlayerId = snapshot.localPlayerId,
+            seatOrder = khState.turnOrder,
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            topClearance = 58.dp,
+            bottomStripClearance = 96.dp,
+            bottomBubbleClearance = 108.dp
         )
     }
 }

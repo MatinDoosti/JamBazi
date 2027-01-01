@@ -1157,6 +1157,11 @@ fun AppRoot(
                     onDismiss = { selectedSoloGameId = null }
                 )
             }
+            com.example.game.khafashi.KhafashiConstants.GAME_ID -> {
+                com.example.ui.khafashi.SoloKhafashiPracticeDialog(
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
         }
         if (showPassAndPlayPicker) {
             PassAndPlayGamePickerDialog(
@@ -1392,6 +1397,8 @@ private fun LiveSessionScreenRoute(
         onSaveChessConfig = resolvedSessionViewModel::saveChessConfig,
         onSaveFootballConfig = resolvedSessionViewModel::saveFootballConfig,
         onSaveSnakesAndLaddersConfig = resolvedSessionViewModel::saveSnakesAndLaddersConfig,
+        onSaveBluffConfig = resolvedSessionViewModel::saveBluffConfig,
+        onSaveGolYaPoochConfig = resolvedSessionViewModel::saveGolYaPoochConfig,
         onSaveTakhtehGachiConfig = resolvedSessionViewModel::saveTakhtehGachiConfig,
         onStartMatch = resolvedSessionViewModel::startMatch,
         onKickPlayer = resolvedSessionViewModel::kickPlayer,

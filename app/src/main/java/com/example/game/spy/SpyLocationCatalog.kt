@@ -19,7 +19,7 @@ data class SpyLocation(
 }
 
 /**
- * کاتالوگ غنی ۳۲ مکان منتخب فارسی برای بازی «جاسوس» (با ۶ تا ۸ نقش موضوعی برای هر مکان)
+ * کاتالوگ غنی ۴۸ مکان منتخب فارسی برای بازی «جاسوس» (با ۶ تا ۸ نقش موضوعی برای هر مکان)
  * به همراه سازنده مکان‌های سفارشی بازیکنان.
  */
 object SpyLocationCatalog {
@@ -226,6 +226,102 @@ object SpyLocationCatalog {
             nameFa = "نانوایی",
             categoryFa = "خدمات",
             rolesFa = listOf("شاطر", "خمیرگیر", "مشتری", "نان‌درآر", "صندوقدار", "تأمین‌کننده آرد")
+        ),
+        SpyLocation(
+            id = "shopping_mall",
+            nameFa = "مرکز خرید",
+            categoryFa = "تفریحی",
+            rolesFa = listOf("فروشنده", "خریدار", "نگهبان پاساژ", "مدیر مرکز", "متصدی پارکینگ", "باریستای فودکورت")
+        ),
+        SpyLocation(
+            id = "tv_studio",
+            nameFa = "استودیو تلویزیون",
+            categoryFa = "رسانه",
+            rolesFa = listOf("مجری", "کارگردان", "فیلم‌بردار", "صدابردار", "مهمان برنامه", "منشی صحنه")
+        ),
+        SpyLocation(
+            id = "flower_shop",
+            nameFa = "گل‌فروشی",
+            categoryFa = "تجاری",
+            rolesFa = listOf("گل‌آرا", "مشتری", "صاحب مغازه", "پیک تحویل", "باغبان تأمین‌کننده", "عکاس")
+        ),
+        SpyLocation(
+            id = "pottery_workshop",
+            nameFa = "کارگاه سفالگری",
+            categoryFa = "هنری",
+            rolesFa = listOf("استاد سفالگر", "شاگرد", "هنرجو", "نقاش لعاب", "خریدار", "مسئول کوره")
+        ),
+        SpyLocation(
+            id = "cafe",
+            nameFa = "کافی‌شاپ",
+            categoryFa = "تفریحی",
+            rolesFa = listOf("باریستا", "مشتری", "مدیر کافه", "صندوقدار", "قناد", "دورکار با لپ‌تاپ")
+        ),
+        SpyLocation(
+            id = "chocolate_factory",
+            nameFa = "کارخانه شکلات",
+            categoryFa = "صنعتی",
+            rolesFa = listOf("مهندس تولید", "چشنده طعم", "بسته‌بند", "مدیر کارخانه", "بازرس بهداشت", "مهمان تور")
+        ),
+        SpyLocation(
+            id = "swimming_pool",
+            nameFa = "استخر",
+            categoryFa = "ورزشی",
+            rolesFa = listOf("نجات‌غریق", "شناگر", "مربی شنا", "مسئول بوفه", "پذیرش", "پاکبان استخر")
+        ),
+        SpyLocation(
+            id = "desert_camp",
+            nameFa = "کمپ کویری",
+            categoryFa = "طبیعت",
+            rolesFa = listOf("لیدر تور", "راننده آفرود", "مسافر", "آشپز صحرایی", "عکاس آسمان شب", "راهنمای محلی")
+        ),
+        SpyLocation(
+            id = "observatory",
+            nameFa = "رصدخانه",
+            categoryFa = "علمی",
+            rolesFa = listOf("اخترشناس", "عکاس نجومی", "راهنمای رصد", "دانشجو", "تکنسین تلسکوپ", "بازدیدکننده")
+        ),
+        SpyLocation(
+            id = "harbor",
+            nameFa = "اسکله و بندر",
+            categoryFa = "دریایی",
+            rolesFa = listOf("ملوان", "کاپیتان لنج", "ماهی‌گیر", "مأمور گمرک", "باربر اسکله", "بازرگان")
+        ),
+        SpyLocation(
+            id = "auto_repair",
+            nameFa = "تعمیرگاه خودرو",
+            categoryFa = "خدمات",
+            rolesFa = listOf("مکانیک", "برق‌کار خودرو", "مشتری", "فروشنده قطعه", "شاگرد تعمیرگاه", "کارشناس رنگ")
+        ),
+        SpyLocation(
+            id = "greenhouse",
+            nameFa = "گلخانه",
+            categoryFa = "طبیعت",
+            rolesFa = listOf("باغبان", "مهندس کشاورزی", "کارگر آبیاری", "خریدار عمده", "متخصص خاک", "بازدیدکننده")
+        ),
+        SpyLocation(
+            id = "planetarium",
+            nameFa = "افلاک‌نما",
+            categoryFa = "علمی",
+            rolesFa = listOf("راوی نجوم", "اپراتور گنبد", "دانش‌آموز", "معلم فیزیک", "پژوهشگر فضا", "بلیت‌فروش")
+        ),
+        SpyLocation(
+            id = "recording_studio",
+            nameFa = "استودیو موسیقی",
+            categoryFa = "هنری",
+            rolesFa = listOf("خواننده", "آهنگساز", "صدابردار", "نوازنده", "تهیه‌کننده", "میکس و مستر")
+        ),
+        SpyLocation(
+            id = "traditional_bazaar",
+            nameFa = "بازار سنتی",
+            categoryFa = "تجاری",
+            rolesFa = listOf("حجره‌دار", "خریدار", "چرخ‌کش", "فرش‌فروش", "گردشگر", "چای‌فروش دوره‌گرد")
+        ),
+        SpyLocation(
+            id = "water_park",
+            nameFa = "پارک آبی",
+            categoryFa = "تفریحی",
+            rolesFa = listOf("ناجی سرسره", "مهمان", "مربی موج", "اپراتور تیوب", "فروشنده حوله", "امدادگر")
         )
     )
 

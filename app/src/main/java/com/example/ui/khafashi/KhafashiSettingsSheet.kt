@@ -64,7 +64,52 @@ import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.khafashi.KhafashiDifficulty
 import com.example.game.khafashi.KhafashiScoringMode
+import com.example.core.gameapi.BuiltInGamePreset
+import com.example.core.gameapi.GamePresetTier
 import com.example.ui.session.ErrorMessageCard
+
+internal val KHAFASHI_BUILT_IN_PRESETS: List<BuiltInGamePreset> = listOf(
+    BuiltInGamePreset(
+        tier = GamePresetTier.QUICK,
+        labelFa = "سریع",
+        hintFa = "۶ مأموریت «بچه شدی؟» با حالت دوستانه و تایمر ۳ ثانیه",
+        configOverrides = mapOf(
+            KhafashiConstants.KEY_DIFFICULTY to KhafashiDifficulty.BACHE_SHODI.wireCode,
+            KhafashiConstants.KEY_MISTAKE_LIMIT to "4",
+            KhafashiConstants.KEY_TURN_TIMER_SEC to "3",
+            KhafashiConstants.KEY_SCORING_MODE to KhafashiScoringMode.FRIENDLY.wireCode
+        )
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.CLASSIC,
+        labelFa = "کلاسیک",
+        hintFa = "۱۰ مأموریت «نقی معمولی» دوستانه با سقف ۳ خطا و تایمر ۵ ثانیه",
+        configOverrides = mapOf(
+            KhafashiConstants.KEY_DIFFICULTY to KhafashiDifficulty.NAGHI_MAMOOLI.wireCode,
+            KhafashiConstants.KEY_MISTAKE_LIMIT to "3",
+            KhafashiConstants.KEY_TURN_TIMER_SEC to "5",
+            KhafashiConstants.KEY_SCORING_MODE to KhafashiScoringMode.FRIENDLY.wireCode
+        )
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.PRO,
+        labelFa = "حرفه‌ای",
+        hintFa = "۱۸ مأموریت «مرد افکن» رقابتی — همه ۲۰ عدد درگیر می‌شوند!",
+        configOverrides = mapOf(
+            KhafashiConstants.KEY_DIFFICULTY to KhafashiDifficulty.MARD_AFKAN.wireCode,
+            KhafashiConstants.KEY_MISTAKE_LIMIT to "3",
+            KhafashiConstants.KEY_TURN_TIMER_SEC to "3",
+            KhafashiConstants.KEY_SCORING_MODE to KhafashiScoringMode.COMPETITIVE.wireCode
+        )
+    )
+)
+
+internal fun KhafashiConfig.matchingBuiltInTier(): GamePresetTier? = when {
+    difficulty == KhafashiDifficulty.BACHE_SHODI && turnTimerSeconds == 3 && mistakeLimit == 4 && scoringMode == KhafashiScoringMode.FRIENDLY -> GamePresetTier.QUICK
+    difficulty == KhafashiDifficulty.NAGHI_MAMOOLI && turnTimerSeconds == 5 && mistakeLimit == 3 && scoringMode == KhafashiScoringMode.FRIENDLY -> GamePresetTier.CLASSIC
+    difficulty == KhafashiDifficulty.MARD_AFKAN && turnTimerSeconds == 3 && mistakeLimit == 3 && scoringMode == KhafashiScoringMode.COMPETITIVE -> GamePresetTier.PRO
+    else -> null
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

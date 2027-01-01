@@ -92,9 +92,9 @@ class SpyStateMachineAndCryptoTest {
         assertTrue(SpyConfig(spyCount = 3, totalRounds = 3).validate(7) is ConfigValidationResult.Valid)
         assertTrue(SpyConfig(spyCount = 1, totalRounds = 1).validate(2) is ConfigValidationResult.Invalid)
 
-        val disable30 = SpyLocationCatalog.BUILT_IN_LOCATIONS.take(30).map { it.id }.toSet()
+        val disableMost = SpyLocationCatalog.BUILT_IN_LOCATIONS.dropLast(2).map { it.id }.toSet()
         assertTrue(
-            SpyConfig(totalRounds = 3, disabledBuiltInLocationIds = disable30).validate(4) is ConfigValidationResult.Invalid
+            SpyConfig(totalRounds = 3, disabledBuiltInLocationIds = disableMost).validate(4) is ConfigValidationResult.Invalid
         )
 
         val cfg = SpyConfig(
@@ -108,7 +108,7 @@ class SpyStateMachineAndCryptoTest {
         )
         val parsed = SpyConfig.fromRawConfigMap(cfg.toRawConfigMap()).getOrThrow()
         assertEquals(cfg, parsed)
-        assertEquals(34, parsed.enabledLocations().size)
+        assertEquals(50, parsed.enabledLocations().size)
     }
 
     @Test

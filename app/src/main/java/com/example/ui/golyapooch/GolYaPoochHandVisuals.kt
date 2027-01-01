@@ -10,11 +10,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -255,45 +258,67 @@ fun SculptedGolYaPoochHandCard(
                     )
             )
 
-            // هاله طلایی پشت دست برنده یا منتخب یا دارای نشان مخفی پنهان‌کننده
+            // هاله طلایی + پرتو نورافکن گرم پشت دست برنده یا منتخب یا دارای نشان مخفی پنهان‌کننده
             if (isSelected || showsSecretHiderMarker || (showsGol && isOpen)) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                GolYaPoochPalette.GoldBright.copy(alpha = if (showsGol && isOpen) 0.46f else 0.24f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = size.minDimension * 0.56f
-                        ),
-                        center = center,
-                        radius = size.minDimension * 0.56f
-                    )
-                }
+                val glowAlpha = if (showsGol && isOpen) 0.52f else 0.24f
+                val showSpotlightBeam = showsGol && isOpen
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val r = size.minDimension * 0.58f
+                            val glowCenter = Offset(size.width * 0.5f, size.height * 0.5f)
+                            val radialBrush = Brush.radialGradient(
+                                colors = listOf(
+                                    GolYaPoochPalette.GoldBright.copy(alpha = glowAlpha),
+                                    GolYaPoochPalette.GoldRich.copy(alpha = glowAlpha * 0.4f),
+                                    Color.Transparent
+                                ),
+                                center = glowCenter,
+                                radius = r
+                            )
+                            val beamBrush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0x55FFFBEB),
+                                    GolYaPoochPalette.GoldBright.copy(alpha = 0.22f),
+                                    Color.Transparent
+                                )
+                            )
+                            onDrawBehind {
+                                if (showSpotlightBeam) {
+                                    drawRect(brush = beamBrush)
+                                }
+                                drawCircle(brush = radialBrush, center = glowCenter, radius = r)
+                            }
+                        }
+                )
             }
 
-            // رسم برداری دست (مشت ↔ کف دست باز)
-            Canvas(
+            // رسم برداری دست (مشت ↔ کف دست باز) با drawWithCache
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(if (compact) 4.dp else 6.dp)
-            ) {
-                scale(
-                    scaleX = if (hand.isLeftHand) -1f else 1f,
-                    scaleY = 1f,
-                    pivot = center
-                ) {
-                    drawSculptedHand(
-                        openProgress = openProgress,
-                        showsGol = showsGol,
-                        dustProgress = dustProgress.value,
-                        cuffColor = cuffPrimary,
-                        cuffTrim = cuffAccent,
-                        showSecretDot = showsSecretHiderMarker && !isOpen
-                    )
-                }
-            }
+                    .drawWithCache {
+                        val flipX = if (hand.isLeftHand) -1f else 1f
+                        onDrawBehind {
+                            scale(
+                                scaleX = flipX,
+                                scaleY = 1f,
+                                pivot = center
+                            ) {
+                                drawSculptedHand(
+                                    openProgress = openProgress,
+                                    showsGol = showsGol,
+                                    dustProgress = dustProgress.value,
+                                    cuffColor = cuffPrimary,
+                                    cuffTrim = cuffAccent,
+                                    showSecretDot = showsSecretHiderMarker && !isOpen
+                                )
+                            }
+                        }
+                    }
+            )
 
             // نشان‌های برجسته فقط پس از باز شدن دست (isOpen == true) برای رعایت محرمانگی مطلق!
             if (isOpen) {
@@ -808,18 +833,29 @@ fun GolYaPoochScoreCard(
                 )
             }
             if (takZarbAvailable) {
-                Text(
-                    text = "⚡ تک‌ضرب ×${gypBidiIsolate(PersianDigits.format(2))}",
-                    style = gypTightTextStyle(
-                        MaterialTheme.typography.labelSmall,
-                        fontSize = if (compact) 8.5.sp else 9.5.sp,
-                        lineHeight = 11.sp,
-                        tabularNums = true
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = GolYaPoochPalette.GoldBright,
-                    maxLines = 1
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Bolt,
+                        contentDescription = null,
+                        tint = GolYaPoochPalette.GoldBright,
+                        modifier = Modifier.size(if (compact) 11.dp else 12.dp)
+                    )
+                    Text(
+                        text = "تک‌ضرب ×${gypBidiIsolate(PersianDigits.format(2))}",
+                        style = gypTightTextStyle(
+                            MaterialTheme.typography.labelSmall,
+                            fontSize = if (compact) 8.5.sp else 9.5.sp,
+                            lineHeight = 11.sp,
+                            tabularNums = true
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = GolYaPoochPalette.GoldBright,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

@@ -56,11 +56,71 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.mafia.MafiaConfig
 import com.example.game.mafia.MafiaConstants
 import com.example.ui.session.ErrorMessageCard
+
+internal val MAFIA_BUILT_IN_PRESETS: List<BuiltInGamePreset> = listOf(
+    BuiltInGamePreset(
+        tier = GamePresetTier.QUICK,
+        labelFa = "سریع",
+        hintFa = "گفتگو ۶۰ث • رأی‌گیری ۲۰ث • شب ۲۵ث — مناسب دورهای سریع ۶ نفره",
+        configOverrides = MafiaConfig(
+            dayDiscussionSeconds = 60,
+            dayVotingSeconds = 20,
+            defenseSeconds = 25,
+            nightActionsSeconds = 25,
+            enableDefensePhase = true,
+            enableSniper = false,
+            doctorMaxSelfSaves = 1,
+            revealEliminatedRole = true,
+            preventConsecutiveDoctorSave = true,
+        ).toRawConfigMap()
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.CLASSIC,
+        labelFa = "کلاسیک",
+        hintFa = "گفتگو ۱۲۰ث • دفاعیه فعال • افشای نقش حذف‌شده (۸ تا ۱۰ نفر)",
+        configOverrides = MafiaConfig(
+            dayDiscussionSeconds = 120,
+            dayVotingSeconds = 30,
+            defenseSeconds = 45,
+            nightActionsSeconds = 35,
+            enableDefensePhase = true,
+            enableSniper = false,
+            doctorMaxSelfSaves = 1,
+            revealEliminatedRole = true,
+            preventConsecutiveDoctorSave = true,
+        ).toRawConfigMap()
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.PRO,
+        labelFa = "حرفه‌ای",
+        hintFa = "گفتگو ۱۸۰ث • دفاعیه ۶۰ث • اسنایپر فعال • نقش حذف‌شده مخفی",
+        configOverrides = MafiaConfig(
+            dayDiscussionSeconds = 180,
+            dayVotingSeconds = 45,
+            defenseSeconds = 60,
+            nightActionsSeconds = 45,
+            enableDefensePhase = true,
+            enableSniper = true,
+            doctorMaxSelfSaves = 1,
+            revealEliminatedRole = false,
+            preventConsecutiveDoctorSave = true,
+        ).toRawConfigMap()
+    )
+)
+
+internal fun MafiaConfig.matchingBuiltInTier(): GamePresetTier? = when {
+    dayDiscussionSeconds == 60 && dayVotingSeconds == 20 && !enableSniper && revealEliminatedRole -> GamePresetTier.QUICK
+    dayDiscussionSeconds == 120 && dayVotingSeconds == 30 && !enableSniper && revealEliminatedRole -> GamePresetTier.CLASSIC
+    dayDiscussionSeconds == 180 && dayVotingSeconds == 45 && enableSniper && !revealEliminatedRole -> GamePresetTier.PRO
+    else -> null
+}
 
 private data class MafiaQuickPreset(
     val id: String,

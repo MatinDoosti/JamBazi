@@ -79,6 +79,7 @@ import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.motion.GamePacingConfig
 import com.example.ui.session.LocalSessionChatAction
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.theme.GameSurfaceTheme
 import com.example.ui.theme.GameTableBackground
 import kotlin.math.PI
@@ -460,6 +461,8 @@ internal fun GolYaPoochCompactHudBar(
     onExit: () -> Unit,
     onOpenGuide: (() -> Unit)?,
     onOpenQuickSettings: (() -> Unit)?,
+    isEmoteStripOpen: Boolean = false,
+    onToggleEmotes: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -542,6 +545,14 @@ internal fun GolYaPoochCompactHudBar(
             }
 
             LocalSessionChatAction.current?.invoke()
+
+            if (onToggleEmotes != null) {
+                TabletopEmoteTriggerButton(
+                    isOpen = isEmoteStripOpen,
+                    onToggle = onToggleEmotes,
+                    compact = compact
+                )
+            }
 
             if (onOpenGuide != null) {
                 IconButton(onClick = onOpenGuide) {

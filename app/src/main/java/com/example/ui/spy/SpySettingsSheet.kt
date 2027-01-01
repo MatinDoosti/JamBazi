@@ -62,7 +62,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
@@ -70,6 +72,47 @@ import com.example.game.spy.SpyLocationCatalog
 import com.example.game.spy.SpySimilarWordCatalog
 import com.example.game.spy.SpyVariantMode
 import com.example.ui.session.ErrorMessageCard
+
+internal val SPY_BUILT_IN_PRESETS: List<BuiltInGamePreset> = listOf(
+    BuiltInGamePreset(
+        tier = GamePresetTier.QUICK,
+        labelFa = "سریع",
+        hintFa = "حالت ساده ۳ دقیقه‌ای — ایده‌آل برای دورهمی‌های سریع و تازه‌واردها",
+        configOverrides = SpyConfig(
+            variantMode = SpyVariantMode.SIMPLE_LOCATION,
+            roundDurationSeconds = 180,
+            totalRounds = 3
+        ).toRawConfigMap()
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.CLASSIC,
+        labelFa = "کلاسیک",
+        hintFa = "کلاسیک با نقش‌های موضوعی ۵ دقیقه‌ای و ۴۸ مکان فارسی",
+        configOverrides = SpyConfig(
+            variantMode = SpyVariantMode.CLASSIC_ROLES,
+            roundDurationSeconds = 300,
+            totalRounds = 3
+        ).toRawConfigMap()
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.PRO,
+        labelFa = "حرفه‌ای",
+        hintFa = "جاسوس سیاه با کلانتر مسلح، جوکر و ۶۰ جفت‌کلمه ویژه در حالت‌های کور",
+        configOverrides = SpyConfig(
+            variantMode = SpyVariantMode.BLACK_SPY,
+            roundDurationSeconds = 300,
+            totalRounds = 5,
+            enableSheriff = true
+        ).toRawConfigMap()
+    )
+)
+
+internal fun SpyConfig.matchingBuiltInTier(): GamePresetTier? = when {
+    resolvedVariantMode == SpyVariantMode.SIMPLE_LOCATION && roundDurationSeconds == 180 -> GamePresetTier.QUICK
+    resolvedVariantMode == SpyVariantMode.CLASSIC_ROLES && roundDurationSeconds == 300 -> GamePresetTier.CLASSIC
+    resolvedVariantMode == SpyVariantMode.BLACK_SPY && roundDurationSeconds == 300 && enableSheriff -> GamePresetTier.PRO
+    else -> null
+}
 
 /**
  * صفحه تنظیمات بازی «جاسوس» پیش از شروع مسابقه با پشتیبانی کامل از ۵ حالت:

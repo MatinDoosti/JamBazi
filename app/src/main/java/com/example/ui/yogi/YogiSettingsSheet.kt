@@ -56,7 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.yogi.YogiCardCatalog
 import com.example.game.yogi.YogiCardColor
@@ -65,6 +67,46 @@ import com.example.game.yogi.YogiConstants
 import com.example.game.yogi.YogiCustomCardSpec
 import com.example.game.yogi.YogiMode
 import com.example.ui.session.ErrorMessageCard
+
+internal val YOGI_BUILT_IN_PRESETS: List<BuiltInGamePreset> = listOf(
+    BuiltInGamePreset(
+        tier = GamePresetTier.QUICK,
+        labelFa = "سریع",
+        hintFa = "کلاسیک ۱ جانه با تایمر ۱۰ ثانیه — یک اشتباه و حذف!",
+        configOverrides = YogiConfig(
+            mode = YogiMode.CLASSIC_ELIMINATION,
+            livesPerPlayer = 1,
+            poseAdoptTimerSeconds = 10
+        ).toRawConfigMap()
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.CLASSIC,
+        labelFa = "کلاسیک",
+        hintFa = "دورهمی ۲ جانه با تایمر ۱۵ ثانیه — با خطا فقط آخرین کارت می‌پرد",
+        configOverrides = YogiConfig(
+            mode = YogiMode.PARTY_LIVES,
+            livesPerPlayer = 2,
+            poseAdoptTimerSeconds = 15
+        ).toRawConfigMap()
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.PRO,
+        labelFa = "حرفه‌ای",
+        hintFa = "حالت گورو (۲ کارت هم‌زمان!) با تایمر ۱۵ ثانیه برای نهایت خنده و چالش",
+        configOverrides = YogiConfig(
+            mode = YogiMode.GURU_DOUBLE,
+            livesPerPlayer = 1,
+            poseAdoptTimerSeconds = 15
+        ).toRawConfigMap()
+    )
+)
+
+internal fun YogiConfig.matchingBuiltInTier(): GamePresetTier? = when {
+    mode == YogiMode.CLASSIC_ELIMINATION && livesPerPlayer == 1 && poseAdoptTimerSeconds == 10 -> GamePresetTier.QUICK
+    mode == YogiMode.PARTY_LIVES && livesPerPlayer == 2 && poseAdoptTimerSeconds == 15 -> GamePresetTier.CLASSIC
+    mode == YogiMode.GURU_DOUBLE && livesPerPlayer == 1 && poseAdoptTimerSeconds == 15 -> GamePresetTier.PRO
+    else -> null
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

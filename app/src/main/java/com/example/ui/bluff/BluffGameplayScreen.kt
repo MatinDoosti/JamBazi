@@ -1,13 +1,12 @@
 package com.example.ui.bluff
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,8 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,9 +62,12 @@ import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.partitionPeripheralOpponents
 import com.example.ui.carddeck.rotateOpponentsFromLocal
-import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.screenRecoil
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
@@ -138,35 +138,28 @@ fun BluffGameplayScreen(
     }
 
     val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
-    val animSpeed = LocalGameAnimationSpeed.current
-    val density = LocalDensity.current
-    val revealShakeX = remember { Animatable(0f) }
+    var isEmoteStripOpen by remember(safeState.matchId) { mutableStateOf(false) }
+    var bluffExposeTrigger by remember(safeState.matchId) { mutableStateOf<Long?>(null) }
 
-    // SFX + Haptics + damped ±4.dp micro shake on state transitions (never firing on initial mount sequence 0).
-    LaunchedEffect(safeState.sequenceNumber) {
+    // SFX + Haptics + recoil & shockwave on Bluff reveal / claim pass / match end.
+    LaunchedEffect(safeState.matchId, safeState.sequenceNumber) {
         if (safeState.sequenceNumber <= 0L) return@LaunchedEffect
         when (safeState.phase) {
             BluffPhase.MATCH_FINISHED -> {
-                if (safeState.winnerPlayerId == viewerPlayerId) haptics.accentPulse()
+                if (safeState.winnerPlayerId == viewerPlayerId) haptics.celebrationBurst()
                 GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE, enabled = soundEnabled)
             }
             BluffPhase.CHALLENGE_REVEAL -> {
-                haptics.accentPulse()
                 GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP, enabled = soundEnabled)
                 if (safeState.revealOutcome?.wasBluff == true) {
-                    GameSfxSynthesizer.play(GameSfxCue.CHESS_CHECK, enabled = soundEnabled)
-                    if (animationsEnabled) {
-                        val amp = with(density) { 4.dp.toPx() }
-                        val stepMs = bluffScaledDuration(48, animSpeed)
-                        revealShakeX.animateTo(amp, tween(stepMs))
-                        revealShakeX.animateTo(-amp * 0.85f, tween(stepMs))
-                        revealShakeX.animateTo(amp * 0.55f, tween(stepMs))
-                        revealShakeX.animateTo(-amp * 0.25f, tween(stepMs))
-                        revealShakeX.animateTo(0f, tween(stepMs))
-                    }
+                    haptics.wrongThud()
+                    GameSfxSynthesizer.play(GameSfxCue.BLUFF_EXPOSE_STING, enabled = soundEnabled)
+                    bluffExposeTrigger = safeState.sequenceNumber
+                } else {
+                    haptics.accentPulse()
                 }
             }
-            else -> GameSfxSynthesizer.play(GameSfxCue.CARD_DEAL_SOFT, enabled = soundEnabled)
+            else -> GameSfxSynthesizer.play(GameSfxCue.CARD_PASS_WHOOSH, enabled = soundEnabled)
         }
     }
 
@@ -203,7 +196,7 @@ fun BluffGameplayScreen(
 
     val callBluffAction: () -> Unit = {
         if (canCallBluff) {
-            haptics.accentPulse()
+            haptics.slapImpact()
             selectedCardIds.clear()
             onCallBluff()
         }
@@ -220,15 +213,23 @@ fun BluffGameplayScreen(
     BluffCardTableShell(
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer { translationX = revealShakeX.value }
+            .screenRecoil(
+                triggerKey = bluffExposeTrigger,
+                amplitudePx = 14f,
+                vignetteColor = BluffPalette.BluffCrimson,
+                vignetteMaxAlpha = 0.28f,
+                durationMs = 360,
+                enabled = animationsEnabled
+            )
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
             val screenMaxWidth = maxWidth
             val isLandscape = maxWidth >= maxHeight
             val isCompactPortrait = !isLandscape && (maxHeight < 560.dp || maxWidth < 360.dp)
@@ -249,6 +250,8 @@ fun BluffGameplayScreen(
                     BluffTopBar(
                         state = safeState,
                         compact = true,
+                        isEmoteStripOpen = isEmoteStripOpen,
+                        onToggleEmotes = { isEmoteStripOpen = !isEmoteStripOpen },
                         onOpenGuide = onOpenGuide,
                         onOpenQuickSettings = onOpenQuickSettings,
                         onExit = onExit
@@ -472,6 +475,8 @@ fun BluffGameplayScreen(
                     BluffTopBar(
                         state = safeState,
                         compact = isCompactPortrait,
+                        isEmoteStripOpen = isEmoteStripOpen,
+                        onToggleEmotes = { isEmoteStripOpen = !isEmoteStripOpen },
                         onOpenGuide = onOpenGuide,
                         onOpenQuickSettings = onOpenQuickSettings,
                         onExit = onExit
@@ -678,6 +683,25 @@ fun BluffGameplayScreen(
                     )
                 }
             }
+            }
+
+            ShockwaveRippleOverlay(
+                triggerKey = bluffExposeTrigger,
+                ringColor = BluffPalette.BluffCrimson,
+                ringCount = 2,
+                enabled = animationsEnabled,
+                modifier = Modifier.zIndex(45f)
+            )
+
+            TabletopEmoteOverlayLayer(
+                localPlayerId = viewerPlayerId,
+                seatOrder = safeState.seatOrder,
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                topClearance = 52.dp,
+                bottomStripClearance = 128.dp,
+                bottomBubbleClearance = 138.dp
+            )
         }
 
         // پنجره پایان بازی سازگار با Landscape + باران کاغذرنگی
@@ -839,6 +863,8 @@ private fun BluffFinalChallengeBanner(compact: Boolean) {
 private fun BluffTopBar(
     state: BluffMatchState,
     compact: Boolean,
+    isEmoteStripOpen: Boolean,
+    onToggleEmotes: () -> Unit,
     onOpenGuide: (() -> Unit)?,
     onOpenQuickSettings: (() -> Unit)?,
     onExit: () -> Unit
@@ -919,7 +945,15 @@ private fun BluffTopBar(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = onToggleEmotes,
+                compact = compact
+            )
             if (onOpenGuide != null) {
                 IconButton(
                     onClick = onOpenGuide,

@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.PanTool
-import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.AlertDialog
@@ -59,6 +59,7 @@ import com.example.game.golyapooch.GolYaPoochConstants
 import com.example.game.daberna.DabernaConstants
 import com.example.game.dastehjoor.DastehJoorConstants
 import com.example.game.kahroba.KahrobaConstants
+import com.example.game.khafashi.KhafashiConstants
 import com.example.game.football.FootballConstants
 import com.example.game.chess.ChessConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
@@ -221,6 +222,14 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
         descriptionFa = "پاس‌دادن پرهیجان کارت‌های دسته‌بندی‌شده و اسلپ دستی بی‌صدا با ربات‌های ۳ سطحی و حالت‌های کلاسیک، سریع و بلوف",
         icon = Icons.Filled.Style,
         allowedPlayerCounts = setOf(3, 4, 5, 6, 7, 8)
+    ),
+    SoloAiGameOption(
+        gameId = KhafashiConstants.GAME_ID,
+        titleFa = "خفاشی (تمرین حافظه)",
+        playerCountFa = "تک‌نفره تمرینی",
+        descriptionFa = "تمرین حافظه شمارش ۱ تا ۲۰ با جابه‌جایی اعداد و مأموریت‌های پنهان تا سطح مرد افکن (۱۸ مأموریت)",
+        icon = Icons.Filled.Psychology,
+        allowedPlayerCounts = setOf(1)
     )
 )
 

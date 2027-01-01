@@ -15,7 +15,7 @@ data class SpyWordPair(
 )
 
 /**
- * کاتالوگ درون‌برنامه‌ای ۴۰ جفت کلمه فارسی هم‌خانواده/نزدیک برای حالت‌های جاسوس کور و مستر وایت.
+ * کاتالوگ درون‌برنامه‌ای ۶۰ جفت کلمه فارسی هم‌خانواده/نزدیک برای حالت‌های جاسوس کور و مستر وایت.
  */
 object SpySimilarWordCatalog {
 
@@ -59,7 +59,27 @@ object SpySimilarWordCatalog {
         SpyWordPair("pair_37", "زعفران", "هل", "ادویه"),
         SpyWordPair("pair_38", "انار", "هندوانه", "میوه"),
         SpyWordPair("pair_39", "گربه", "سگ", "حیوانات"),
-        SpyWordPair("pair_40", "آسانسور", "پله‌برقی", "ساختمان")
+        SpyWordPair("pair_40", "آسانسور", "پله‌برقی", "ساختمان"),
+        SpyWordPair("pair_41", "چنگال", "قاشق", "آشپزخانه"),
+        SpyWordPair("pair_42", "کیف پول", "کیف دستی", "پوشیدنی"),
+        SpyWordPair("pair_43", "شطرنج", "تخته‌نرد", "بازی رومیزی"),
+        SpyWordPair("pair_44", "برنج", "نان", "غذا"),
+        SpyWordPair("pair_45", "تلفن", "پیامک", "ارتباطات"),
+        SpyWordPair("pair_46", "زعفران", "زردچوبه", "ادویه"),
+        SpyWordPair("pair_47", "گاو", "گوسفند", "حیوانات"),
+        SpyWordPair("pair_48", "شیر", "ببر", "حیوانات"),
+        SpyWordPair("pair_49", "کاپشن", "پالتو", "لباس"),
+        SpyWordPair("pair_50", "کفش ورزشی", "صندل", "لباس"),
+        SpyWordPair("pair_51", "تخته سیاه", "وایت‌برد", "آموزش"),
+        SpyWordPair("pair_52", "رادیو", "تلویزیون", "رسانه"),
+        SpyWordPair("pair_53", "شمشیر", "نیزه", "تاریخی"),
+        SpyWordPair("pair_54", "آینه", "پنجره", "ساختمان"),
+        SpyWordPair("pair_55", "پنکه", "کولر", "خانه"),
+        SpyWordPair("pair_56", "شمع", "چراغ‌قوه", "روشنایی"),
+        SpyWordPair("pair_57", "پسته", "بادام", "آجیل"),
+        SpyWordPair("pair_58", "سیب", "گلابی", "میوه"),
+        SpyWordPair("pair_59", "گوشی هوشمند", "ساعت هوشمند", "فناوری"),
+        SpyWordPair("pair_60", "پاستیل", "آبنبات", "تنقلات")
     )
 
     val BUILT_IN_BY_ID: Map<String, SpyWordPair> = BUILT_IN_PAIRS.associateBy { it.id }

@@ -1,6 +1,8 @@
 package com.example.ui.mafia.narrator
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
@@ -55,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,8 +82,13 @@ import com.example.game.mafia.narrator.MafiaNarratorState
 import com.example.game.mafia.narrator.NarratorFaction
 import com.example.game.mafia.narrator.NarratorPhase
 import com.example.game.mafia.narrator.NarratorRole
-import com.example.ui.components.GameAtmosphericBackdrop
-import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 
 /**
  * صفحه داشبورد کامل حالت «راوی اختیاری مافیا» (God-Mode).
@@ -107,17 +117,95 @@ fun MafiaNarratorScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberTabletopHaptics()
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    var narratorAudioChimesEnabled by remember { mutableStateOf(true) }
+    var lastTimerTickSec by remember(state.phase, state.roundNumber) { mutableStateOf<Int?>(null) }
+
+    val isNightPhase = when (state.phase) {
+        NarratorPhase.ROLE_DISTRIBUTION,
+        NarratorPhase.NIGHT_MAFIA,
+        NarratorPhase.NIGHT_DOCTOR,
+        NarratorPhase.NIGHT_DETECTIVE,
+        NarratorPhase.NIGHT_SNIPER -> true
+        NarratorPhase.MORNING_REPORT,
+        NarratorPhase.DAY_DISCUSSION,
+        NarratorPhase.DAY_VOTING,
+        NarratorPhase.MATCH_FINISHED -> false
+    }
+
+    val atmosphericTint by animateColorAsState(
+        targetValue = when {
+            state.phase == NarratorPhase.MATCH_FINISHED -> Color(0x28FBBF24)
+            state.phase == NarratorPhase.DAY_VOTING -> Color(0x24B91C1C)
+            isNightPhase -> Color(0x360C1433)
+            else -> Color(0x2278350F)
+        },
+        animationSpec = tween(durationMillis = if (animationsEnabled) 560 else 0),
+        label = "narratorAtmosphereTint"
+    )
+
+    // Cinematic SFX + Haptics cues on phase transitions for Mafia Narrator God-Mode
+    LaunchedEffect(state.phase, state.roundNumber) {
+        when (state.phase) {
+            NarratorPhase.NIGHT_MAFIA -> {
+                haptics.revealHeartbeat()
+                GameSfxSynthesizer.play(GameSfxCue.CARD_PASS_WHOOSH, enabled = narratorAudioChimesEnabled)
+            }
+            NarratorPhase.MORNING_REPORT -> {
+                haptics.wrongThud()
+                GameSfxSynthesizer.play(GameSfxCue.BLUFF_EXPOSE_STING, enabled = narratorAudioChimesEnabled)
+            }
+            NarratorPhase.DAY_VOTING -> {
+                haptics.slapImpact()
+                GameSfxSynthesizer.play(GameSfxCue.HAND_BUZZER, enabled = narratorAudioChimesEnabled)
+            }
+            NarratorPhase.MATCH_FINISHED -> {
+                haptics.celebrationBurst()
+                GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE, enabled = narratorAudioChimesEnabled)
+            }
+            else -> {
+                haptics.lightTap()
+                GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP, enabled = narratorAudioChimesEnabled)
+            }
+        }
+    }
+
+    // Countdown tick SFX & haptic urgency during Day Discussion / Defense
+    LaunchedEffect(timerRemainingSec, isTimerRunning) {
+        val sec = timerRemainingSec ?: return@LaunchedEffect
+        if (!isTimerRunning || sec == lastTimerTickSec) return@LaunchedEffect
+        if (sec in 1..10) {
+            lastTimerTickSec = sec
+            haptics.lightTap()
+            GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_URGENT, enabled = narratorAudioChimesEnabled)
+        } else if (sec in 11..15) {
+            lastTimerTickSec = sec
+            GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_SOFT, enabled = narratorAudioChimesEnabled)
+        }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        GameAtmosphericBackdrop(
-            atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
+        GameTableBackground(
+            theme = GameSurfaceTheme.NOIR_NIGHT,
+            respectTableThemeOverride = true,
+            showInnerTrim = true,
             modifier = modifier
                 .fillMaxSize()
                 .testTag("mafia_narrator_screen")
         ) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(atmosphericTint),
                 contentAlignment = Alignment.TopCenter
             ) {
+                ShockwaveRippleOverlay(
+                    triggerKey = "${state.phase.name}:${state.roundNumber}",
+                    ringColor = if (isNightPhase) Color(0xFF818CF8) else Color(0xFFFDE68A),
+                    ringCount = 2,
+                    enabled = animationsEnabled
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -129,7 +217,34 @@ fun MafiaNarratorScreen(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MafiaNarratorPhaseHeader(state = state)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MafiaNarratorPhaseHeader(state = state)
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MafiaNarratorPalette.ObsidianSurface.copy(alpha = 0.9f),
+                            border = BorderStroke(1.dp, Color(0x55FDE68A))
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    narratorAudioChimesEnabled = !narratorAudioChimesEnabled
+                                    haptics.lightTap()
+                                },
+                                modifier = Modifier.testTag("narrator_audio_chimes_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (narratorAudioChimesEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                    contentDescription = if (narratorAudioChimesEnabled) "قطع افکت صوتی راوی" else "فعال‌سازی افکت صوتی راوی",
+                                    tint = if (narratorAudioChimesEnabled) Color(0xFFFDE68A) else MafiaNarratorPalette.TextMuted
+                                )
+                            }
+                        }
+                    }
 
                     if (!errorFa.isNullOrBlank()) {
                         Surface(

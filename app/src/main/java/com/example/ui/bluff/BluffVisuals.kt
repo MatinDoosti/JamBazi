@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,14 +27,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -44,9 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,8 +68,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.core.util.PersianDigits
@@ -87,33 +77,24 @@ import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.TableThemeOverride
 import com.example.game.bluff.BluffMatchState
 import com.example.game.bluff.BluffPhase
-import com.example.game.bluff.BluffRevealOutcome
 import com.example.game.bluff.BluffRulesEngine
 import com.example.game.bluff.BluffSpeechBubble
 import com.example.game.bluff.BluffSpeechKind
 import com.example.game.bot.BotPlayerCatalog
 import com.example.game.carddeck.PlayingRank
-import com.example.game.core.PlayerMatchStanding
 import com.example.governance.PlayerId
 import com.example.ui.carddeck.CardBackPatternCanvas
 import com.example.ui.carddeck.StandardPlayingCardBack
-import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.shortTabletopPlayerName
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.components.LocalTabletopAnimationsEnabled
-import com.example.ui.feedback.LocalJamBaziFeedback
-import com.example.ui.motion.BeveledGameButton
-import com.example.ui.motion.Card3DFlip
 import com.example.ui.motion.GamePacingConfig
-import com.example.ui.motion.GameSfxCue
-import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.theme.GameSurfaceTheme
 import com.example.ui.theme.GameTableBackground
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.SaffronGoldLight
-import kotlinx.coroutines.delay
 
 /**
  * پالت رنگ میز مخملی اصیل بلوف (چوب گردوی صیقلی، نوار برنجی، مخمل سبز/زرشکی، موم لاکی و عاج برجسته).
@@ -1122,251 +1103,6 @@ private fun BluffClaimSealPlaque(
     }
 }
 
-/**
- * نمایش دراماتیک رو شدن آخرین دسته هنگام اعلام «بلوف!» با چرخش سه‌بعدی پله‌ای (`Card3DFlip`).
- * - کارت‌های منطبق: هاله سبز زمردی + نشان ✓
- * - کارت‌های بلوف (نامنطبق): هاله قرمز درخشان تپنده + نشان «دروغ!»
- * - سازگار با هر دو حالت Portrait و Landscape (`maxHeight < 440.dp`).
- */
-@Composable
-fun BluffRevealOverlay(
-    outcome: BluffRevealOutcome,
-    challengerName: String,
-    accusedName: String,
-    onContinueClick: () -> Unit,
-    compactLandscape: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val soundEnabled = LocalJamBaziFeedback.current?.soundEnabled != false
-    val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
-    val speed = LocalGameAnimationSpeed.current
-    val backStyle = LocalCardBackStyle.current
-    val flippedFlags = remember(outcome, animationsEnabled) {
-        mutableStateListOf<Boolean>().apply {
-            repeat(outcome.revealedCards.size) { add(!animationsEnabled) }
-        }
-    }
-    val pulseScaleState = if (animationsEnabled) {
-        val pulseTransition = rememberInfiniteTransition(label = "bluffRevealPulse")
-        pulseTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.05f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = bluffScaledDuration(480, speed),
-                    easing = FastOutSlowInEasing
-                ),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "bluffCardPulse"
-        )
-    } else null
-
-    LaunchedEffect(outcome, animationsEnabled) {
-        if (!animationsEnabled) return@LaunchedEffect
-        val stepDelay = bluffScaledDuration(210, speed).toLong()
-        for (idx in outcome.revealedCards.indices) {
-            delay(stepDelay)
-            if (idx < flippedFlags.size) {
-                flippedFlags[idx] = true
-                GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP, enabled = soundEnabled)
-            }
-        }
-    }
-
-    val bannerBg = if (outcome.wasBluff) {
-        Brush.horizontalGradient(listOf(Color(0xFF7F1D1D), Color(0xFFDC2626), Color(0xFF7F1D1D)))
-    } else {
-        Brush.horizontalGradient(listOf(Color(0xFF064E3B), Color(0xFF059669), Color(0xFF064E3B)))
-    }
-    val bannerTitleFa = if (outcome.wasBluff) "دروغ گفت! بلوفش لو رفت!" else "راست گفت! ادعا درست بود!"
-    val stampLabelFa = if (outcome.wasBluff) "بلوف لو رفت!" else "راست گفته بود!"
-    val cardCountToken = bluffBidiIsolate("${PersianDigits.format(outcome.pickedUpCount)} کارت")
-    val bannerSubFa = if (outcome.wasBluff) {
-        "$accusedName کل $cardCountToken را برمی‌دارد!"
-    } else {
-        "$challengerName کل $cardCountToken را برمی‌دارد!"
-    }
-    val revealCardW = if (compactLandscape) 54.dp else 64.dp
-    val revealCardH = if (compactLandscape) 78.dp else 92.dp
-    val flipDuration = bluffScaledDuration(500, speed)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xD1040C09))
-            .testTag("bluff_reveal_overlay"),
-        contentAlignment = Alignment.Center
-    ) {
-        // لایه پس‌زمینه قابل‌کلیک جدا از Surface تا درخت معنایی کارت و بنر نتیجه ادغام نشود.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(onClick = onContinueClick)
-        )
-        Surface(
-            shape = RoundedCornerShape(if (compactLandscape) 18.dp else 22.dp),
-            color = Color(0xF71E0910),
-            border = BorderStroke(
-                width = 2.dp,
-                color = if (outcome.wasBluff) BluffPalette.BluffCrimson else BluffPalette.TruthEmerald
-            ),
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .widthIn(min = 260.dp, max = if (compactLandscape) 540.dp else 390.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = if (compactLandscape) 16.dp else 14.dp,
-                    vertical = if (compactLandscape) 10.dp else 12.dp
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compactLandscape) 8.dp else 10.dp)
-            ) {
-                // تیتر مهرشده نتیجه چالش
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(bannerBg)
-                        .border(
-                            width = 1.dp,
-                            color = if (outcome.wasBluff) Color(0xFFFCA5A5) else Color(0xFF6EE7B7),
-                            shape = RoundedCornerShape(13.dp)
-                        )
-                        .padding(
-                            vertical = if (compactLandscape) 6.dp else 8.dp,
-                            horizontal = 10.dp
-                        )
-                        .testTag("bluff_reveal_verdict_banner"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (outcome.wasBluff) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_bluff_caught_stamp),
-                                contentDescription = stampLabelFa,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(if (compactLandscape) 26.dp else 30.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = stampLabelFa,
-                                tint = Color.White,
-                                modifier = Modifier.size(if (compactLandscape) 20.dp else 22.dp)
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = bannerTitleFa,
-                                style = bluffTightTextStyle(
-                                    MaterialTheme.typography.titleMedium,
-                                    fontSize = if (compactLandscape) 14.5.sp else 15.5.sp,
-                                    lineHeight = if (compactLandscape) 19.sp else 20.sp
-                                ),
-                                fontWeight = FontWeight.Black,
-                                color = Color.White,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "ادعا: ${bluffBidiIsolate(BluffRulesEngine.formatClaimFa(outcome.revealedCards.size, outcome.claimedRank))} توسط $accusedName",
-                                style = bluffTightTextStyle(
-                                    MaterialTheme.typography.labelMedium,
-                                    fontSize = if (compactLandscape) 10.sp else 11.sp,
-                                    lineHeight = if (compactLandscape) 13.sp else 15.sp
-                                ),
-                                color = Color(0xFFFFF3CC),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                // کارت‌های رو‌شده با قاب معنایی زمردی/قرمز
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 10.dp else 8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        outcome.revealedCards.forEachIndexed { idx, card ->
-                            val isFaceUp = flippedFlags.getOrElse(idx) { false }
-                            val isTruth = outcome.isCardTruthful(card)
-                            val highlight = if (isTruth) BluffPalette.TruthEmerald else BluffPalette.BluffCrimson
-                            Box(
-                                modifier = Modifier
-                                    .testTag("bluff_reveal_card_$idx")
-                                    .graphicsLayer {
-                                        if (isFaceUp && !isTruth && pulseScaleState != null) {
-                                            val s = pulseScaleState.value
-                                            scaleX = s
-                                            scaleY = s
-                                        }
-                                    }
-                            ) {
-                                Card3DFlip(
-                                    isFaceUp = isFaceUp,
-                                    flipDurationMs = flipDuration,
-                                    backContent = {
-                                        StandardPlayingCardBack(
-                                            cardWidth = revealCardW,
-                                            cardHeight = revealCardH,
-                                            backStyle = backStyle
-                                        )
-                                    },
-                                    frontContent = {
-                                        StandardPlayingCardFace(
-                                            card = card,
-                                            cardWidth = revealCardW,
-                                            cardHeight = revealCardH,
-                                            highlightTint = highlight,
-                                            specialTagFa = if (isTruth) "✓ راست" else "دروغ!"
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = bannerSubFa,
-                    style = bluffTightTextStyle(
-                        MaterialTheme.typography.bodyMedium,
-                        fontSize = if (compactLandscape) 11.5.sp else 13.sp,
-                        lineHeight = if (compactLandscape) 15.sp else 17.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF3F8F5),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                BeveledGameButton(
-                    text = "ادامه بازی",
-                    onClick = onContinueClick,
-                    topColor = if (outcome.wasBluff) Color(0xFFDC2626) else BluffPalette.TruthEmerald,
-                    bottomLipColor = if (outcome.wasBluff) BluffPalette.BluffCrimsonDeep else BluffPalette.TruthEmeraldDeep,
-                    contentPadding = PaddingValues(
-                        horizontal = 16.dp,
-                        vertical = if (compactLandscape) 6.dp else 10.dp
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth(if (compactLandscape) 0.56f else 1f)
-                        .testTag("bluff_reveal_continue_btn")
-                )
-            }
-        }
-    }
-}
 
 /**
  * نوار انتخاب رتبه (آس تا شاه) به سبک مدالیون‌های عاج و برنج برجسته برای شروع دور جدید.
@@ -1517,232 +1253,6 @@ fun BluffAlertPulseWrapper(
     })
 }
 
-/**
- * پنجره پایان بازی بلوف — فشرده، لوکس و کاملاً سازگار با Landscape (هم‌تراز با کهربا ۶۷، دبرنا ۶۹ و نبرد دریایی ۷۰).
- * - نمایش رده‌بندی کامل بازیکنان (۲ تا ۶ نفر) با ایزوله‌سازی BiDi همه اعداد
- * - نمایش خلاصه دست (گونه بازی، تعداد دورها و کارت‌های سوخته)
- * - دکمه‌های کنار هم «دست دوباره» و «خروج»
- */
-@Composable
-fun BluffVictoryDialog(
-    state: BluffMatchState,
-    viewerPlayerId: PlayerId,
-    onRematch: (() -> Unit)?,
-    onExit: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isWinner = state.winnerPlayerId == viewerPlayerId
-    val winnerName = state.winnerPlayerId?.let { state.displayNameOf(it) } ?: "برنده"
-    val borderColor = if (isWinner) BluffPalette.BrassBright else BluffPalette.BrassMid
-    val standings: List<PlayerMatchStanding> = remember(state) {
-        state.standings.ifEmpty {
-            state.seatOrder
-                .sortedBy { state.handCountOf(it) }
-                .mapIndexed { idx, pid ->
-                    PlayerMatchStanding(
-                        playerId = pid,
-                        totalScore = (52 - state.handCountOf(pid)).coerceAtLeast(0),
-                        rank = idx + 1
-                    )
-                }
-        }
-    }
-
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xF71E0A11),
-                border = BorderStroke(2.dp, borderColor),
-                modifier = modifier
-                    .fillMaxWidth(0.88f)
-                    .widthIn(min = 290.dp, max = 520.dp)
-                    .testTag("bluff_results_overlay")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Header crest + winner banner
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(borderColor.copy(alpha = 0.22f))
-                                .border(1.dp, borderColor.copy(alpha = 0.7f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.EmojiEvents,
-                                contentDescription = null,
-                                tint = BluffPalette.BrassBright,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = if (isWinner) "پیروزی درخشان!" else "پایان بازی بلوف",
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Black,
-                                color = BluffPalette.BrassBright,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "قهرمان میز: $winnerName",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE7F5EE),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    // Match telemetry strip
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                    ) {
-                        BluffSummaryChip(
-                            label = state.config.variant.titleFa,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        BluffSummaryChip(
-                            label = "دور: ${bluffBidiIsolate(PersianDigits.format(state.roundNumber))}"
-                        )
-                        if (state.burnedCardCount > 0) {
-                            BluffSummaryChip(
-                                label = "سوخته: ${bluffBidiIsolate(PersianDigits.format(state.burnedCardCount))}"
-                            )
-                        }
-                    }
-
-                    // Full rankings
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 210.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        standings.forEach { st ->
-                            val isWinnerRow = st.playerId == state.winnerPlayerId
-                            val isLocal = st.playerId == viewerPlayerId
-                            val cardsLeft = state.handCountOf(st.playerId)
-                            val medal = when (st.rank) {
-                                1 -> "🥇"
-                                2 -> "🥈"
-                                3 -> "🥉"
-                                else -> bluffBidiIsolate("${PersianDigits.format(st.rank)}.")
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = when {
-                                    isWinnerRow -> Color(0x38F59E0B)
-                                    isLocal -> Color(0x2810B981)
-                                    else -> Color(0x18FFFFFF)
-                                },
-                                border = BorderStroke(
-                                    width = if (isWinnerRow || isLocal) 1.2.dp else 0.7.dp,
-                                    color = when {
-                                        isWinnerRow -> BluffPalette.BrassBright
-                                        isLocal -> BluffPalette.TruthEmerald.copy(alpha = 0.8f)
-                                        else -> Color(0x2AFFFFFF)
-                                    }
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "$medal ${state.displayNameOf(st.playerId)}",
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isWinnerRow || isLocal) FontWeight.Black else FontWeight.SemiBold,
-                                        color = if (isWinnerRow) BluffPalette.BrassBright else Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = if (isWinnerRow) {
-                                            "قهرمان بلوف!"
-                                        } else {
-                                            "${bluffBidiIsolate("${PersianDigits.format(cardsLeft)} کارت")} مانده"
-                                        },
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isWinnerRow) BluffPalette.BrassBright else Color(0xFFCDE2D8),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Side-by-side "دست دوباره" + "خروج" buttons
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (onRematch != null) {
-                            BeveledGameButton(
-                                text = "دست دوباره",
-                                icon = Icons.Filled.Refresh,
-                                onClick = onRematch,
-                                topColor = BluffPalette.TruthEmerald,
-                                bottomLipColor = BluffPalette.TruthEmeraldDeep,
-                                cornerRadius = 11.dp,
-                                lipDepth = 4.dp,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .weight(1.2f)
-                                    .testTag("bluff_victory_rematch_btn")
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(11.dp),
-                            color = BluffPalette.SlateCard,
-                            border = BorderStroke(1.2.dp, BluffPalette.SlateBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .clickable(onClick = onExit)
-                                .testTag("bluff_victory_exit_btn")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "خروج",
-                                    color = Color(0xFFE2E8F0),
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun BluffTactileButton(
@@ -1819,28 +1329,5 @@ fun BluffTactileButton(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun BluffSummaryChip(
-    label: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = Color(0xAA06140F),
-        border = BorderStroke(0.8.dp, BluffPalette.BrassMid.copy(alpha = 0.5f)),
-        modifier = modifier
-    ) {
-        Text(
-            text = label,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFFFFECC2),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
     }
 }

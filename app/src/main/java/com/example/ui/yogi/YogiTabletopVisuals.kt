@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -521,57 +520,63 @@ internal fun YogiCategoryGlyphBadge(
             .size(badgeSize)
             .semantics { contentDescription = semanticLabel },
     ) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(badgeSize * 0.22f),
-        ) {
-            val w = size.width
-            val h = size.height
-            val cx = w / 2f
-            val cy = h / 2f
-            if (isGreen) {
-                // Upward stability triangle (distinct silhouette for GREEN posture cards)
-                val triangle = Path().apply {
-                    moveTo(cx, h * 0.08f)
-                    lineTo(w * 0.94f, h * 0.90f)
-                    lineTo(w * 0.06f, h * 0.90f)
-                    close()
-                }
-                drawPath(path = triangle, color = tint)
-                drawCircle(
-                    color = containerColor.copy(alpha = 0.95f),
-                    radius = minOf(w, h) * 0.13f,
-                    center = Offset(cx, h * 0.64f),
-                )
-            } else {
-                // Double diamond (distinct silhouette for ORANGE touch/balance cards)
-                val outer = Path().apply {
-                    moveTo(cx, h * 0.04f)
-                    lineTo(w * 0.96f, cy)
-                    lineTo(cx, h * 0.96f)
-                    lineTo(w * 0.04f, cy)
-                    close()
-                }
-                drawPath(
-                    path = outer,
-                    color = tint,
-                    style = Stroke(
+                .padding(badgeSize * 0.22f)
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w / 2f
+                    val cy = h / 2f
+                    val triangle = if (isGreen) {
+                        Path().apply {
+                            moveTo(cx, h * 0.08f)
+                            lineTo(w * 0.94f, h * 0.90f)
+                            lineTo(w * 0.06f, h * 0.90f)
+                            close()
+                        }
+                    } else null
+                    val outer = if (!isGreen) {
+                        Path().apply {
+                            moveTo(cx, h * 0.04f)
+                            lineTo(w * 0.96f, cy)
+                            lineTo(cx, h * 0.96f)
+                            lineTo(w * 0.04f, cy)
+                            close()
+                        }
+                    } else null
+                    val inner = if (!isGreen) {
+                        Path().apply {
+                            moveTo(cx, h * 0.30f)
+                            lineTo(w * 0.70f, cy)
+                            lineTo(cx, h * 0.70f)
+                            lineTo(w * 0.30f, cy)
+                            close()
+                        }
+                    } else null
+                    val diamondStroke = Stroke(
                         width = maxOf(1.6f, minOf(w, h) * 0.15f),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
-                    ),
-                )
-                val inner = Path().apply {
-                    moveTo(cx, h * 0.30f)
-                    lineTo(w * 0.70f, cy)
-                    lineTo(cx, h * 0.70f)
-                    lineTo(w * 0.30f, cy)
-                    close()
-                }
-                drawPath(path = inner, color = tint)
-            }
-        }
+                    )
+                    val dotRadius = minOf(w, h) * 0.13f
+                    val dotCenter = Offset(cx, h * 0.64f)
+                    onDrawBehind {
+                        if (triangle != null) {
+                            drawPath(path = triangle, color = tint)
+                            drawCircle(
+                                color = containerColor.copy(alpha = 0.95f),
+                                radius = dotRadius,
+                                center = dotCenter,
+                            )
+                        } else if (outer != null && inner != null) {
+                            drawPath(path = outer, color = tint, style = diamondStroke)
+                            drawPath(path = inner, color = tint)
+                        }
+                    }
+                },
+        )
     }
 }
 

@@ -128,6 +128,8 @@ data class SessionScreenUiState(
     val showChessSettingsSheet: Boolean = false,
     val showFootballSettingsSheet: Boolean = false,
     val showSnakesAndLaddersSettingsSheet: Boolean = false,
+    val showBluffSettingsSheet: Boolean = false,
+    val showGolYaPoochSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
@@ -826,7 +828,9 @@ class SessionViewModel(
                 showBattleshipSettingsSheet = selectedGameId == com.example.game.battleship.BattleshipConstants.GAME_ID,
                 showChessSettingsSheet = selectedGameId == com.example.game.chess.ChessConstants.GAME_ID,
                 showFootballSettingsSheet = selectedGameId == com.example.game.football.FootballConstants.GAME_ID,
-                showSnakesAndLaddersSettingsSheet = selectedGameId == com.example.game.snakesandladders.SnakesAndLaddersConstants.GAME_ID
+                showSnakesAndLaddersSettingsSheet = selectedGameId == com.example.game.snakesandladders.SnakesAndLaddersConstants.GAME_ID,
+                showBluffSettingsSheet = selectedGameId == com.example.game.bluff.BluffConstants.GAME_ID,
+                showGolYaPoochSettingsSheet = selectedGameId == com.example.game.golyapooch.GolYaPoochConstants.GAME_ID
             )
         }
     }
@@ -853,7 +857,9 @@ class SessionViewModel(
                 showBattleshipSettingsSheet = false,
                 showChessSettingsSheet = false,
                 showFootballSettingsSheet = false,
-                showSnakesAndLaddersSettingsSheet = false
+                showSnakesAndLaddersSettingsSheet = false,
+                showBluffSettingsSheet = false,
+                showGolYaPoochSettingsSheet = false
             )
         }
     }
@@ -893,6 +899,8 @@ class SessionViewModel(
                 showChessSettingsSheet = false,
                 showFootballSettingsSheet = false,
                 showSnakesAndLaddersSettingsSheet = false,
+                showBluffSettingsSheet = false,
+                showGolYaPoochSettingsSheet = false,
                             localErrorFa = null,
                             statusMessageFa = "تنظیمات «دسته‌جور» در اتاق ثبت شد."
                         )
@@ -1801,6 +1809,68 @@ class SessionViewModel(
             } else {
                 _uiState.update {
                     it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات مار و پله.")
+                }
+            }
+        }
+    }
+
+    fun saveBluffConfig(config: com.example.game.bluff.BluffRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.bluff.BluffConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.bluff.BluffConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showBluffSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «بلوف» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات بلوف.")
+                }
+            }
+        }
+    }
+
+    fun saveGolYaPoochConfig(config: com.example.game.golyapooch.GolYaPoochRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.golyapooch.GolYaPoochConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.golyapooch.GolYaPoochConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showGolYaPoochSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «گل یا پوچ» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات گل یا پوچ.")
                 }
             }
         }
