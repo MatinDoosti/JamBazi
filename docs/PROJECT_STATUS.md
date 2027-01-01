@@ -1,9 +1,14 @@
-# Project Status — JamBazi v1.5.0 (Release Gate)
+# Project Status — JamBazi v1.6.0 (v1.1 Upgrade Release Gate)
 
-- **Package ID:** `com.jambazi.app` (`versionCode = 6`, `versionName = "1.5.0"`, `minSdk = 24`, `targetSdk = 36`)
-- **Registered Games:** 24/24 live-wired through Raft + Room (`17` Solo AI, `22` Pass-and-Play, `17/17` hidden-information plugins cryptographically sealed)
+- **Package ID:** `com.jambazi.app` (`versionCode = 7`, `versionName = "1.6.0"`, `minSdk = 24`, `targetSdk = 36`)
+- **Registered Games:** 26/26 live-wired through Raft + Room (`20` Solo AI, `25` Pass-and-Play, `26/26` dedicated `*SettingsSheet.kt`, `26/26` `TabletopEmoteOverlay`, `19/19` hidden-information plugins cryptographically sealed)
+- **New Flagship Games (v1.1 / Batches C–D):**
+  - `#25` **دسته‌جور (`dasteh_joor` / `JBDJ`)** — 3–8p category card-passing & hand-slap game, 18th HPKE-sealed plugin, `localReactionMs` anti-cheat, Classic/Fast/Bluff modes, 3-difficulty bots, multi-touch Pass-and-Play slap pad.
+  - `#26` **تخته گچی (`takhteh_gachi` / `JBTG`)** — Chalkboard Draw & Guess (Team Live / Team PnP / Individual Typing), 19th HPKE-sealed plugin, dual-channel `JBSM` live stroke stream + quantized RDP `JBTG` Raft keyframes (`<= 8 KiB/turn`), `PersianFuzzyMatcher` anti-leak hints.
+- **Platform, Lobby & Motion Upgrades (Batches A–B & E–H):** `LobbyOvalTableSeatRing`, `JBG1` v2 next-game voting (`OP_PROPOSE_NEXT_GAME_VOTE` / `OP_CAST_NEXT_GAME_VOTE` / `OP_RESOLVE_NEXT_GAME_VOTE`), built-in **Quick / Classic / Pro** preset chips with 1-line Persian hints, auto-presented animated 3-step `UnifiedVictoryPodium`, 12 `TabletopEmotes` + PnP emote host, 3-step swipe `GameQuickGuideSheet`, **41** procedural `GameSfxCue`s, semantic `TabletopHaptics`, reduced-motion-safe infinite transitions, and Wave 1–4 polish across all 24 existing games.
 - **Transports:** Wi-Fi/Hotspot `TCP_LAN` + optional TLS `ONLINE_RELAY` (`jambazi-relay-server.jar`). Bluetooth & stub transports removed.
-- **Audio:** 100% offline local SAF audio (`LocalMusicScanner`, SHA-256 stable IDs) + unified single `SoundPool` in `GameSfxSynthesizer`. Online music scraping removed.
+- **Audio:** 100% offline local SAF audio (`LocalMusicScanner`, SHA-256 stable IDs) + unified single `SoundPool` in `GameSfxSynthesizer` (41 cues). Online music scraping removed.
 - **Persistence:** `JamBaziDatabase` v2 + `RaftLogDatabase` v3 (`MIGRATION_2_3`, fail-closed WAL corruption handling, indexed DAO lookups) + DataStore (`ReplaceFileCorruptionHandler`).
-- **UI/UX:** Android 15/16 `adjustResize` + `imePadding()`, edge-to-edge `statusBarsPadding()` + `displayCutoutPadding()`, `minimumInteractiveComponentSize()`, adaptive large-screen orientation, `BackHandler`, safe `SavedStateHandle` route restoration, OS reduced-motion support.
+- **UI/UX:** Android 15/16 `adjustResize` + `imePadding()`, edge-to-edge `statusBarsPadding()` + `displayCutoutPadding()`, `minimumInteractiveComponentSize()`, adaptive large-screen orientation, `BackHandler`, safe `SavedStateHandle` route restoration, OS reduced-motion support, zero stray pictographic emojis in UI.
 - **Typography:** Single-weight `vazirmatn.ttf` (`400`) remains bundled cleanly (no fabricated weights); multi-weight `500/600/700` `.ttf` files can be dropped into `app/src/main/res/font/` if desired later.
+- **Verification Gate (Batch I):** `1,233/1,233` unit tests passing across `237` suites (`failures=0, errors=0, skipped=0`), `0` Kotlin compiler warnings across Debug/Release/UnitTest/AndroidTest, R8 release APK `app-release-unsigned.apk` (`11,412,922` bytes / `10.88 MiB`, zero `missing_rules.txt`), `lintVitalRelease` passed, `JamBaziInstrumentedSmokeTest` fixed to valid 8-hex `SasCode("123456", "01234567")`.

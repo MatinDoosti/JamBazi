@@ -444,7 +444,7 @@ fun TriviaScoreboardStrip(
                         )
                         if (p.currentStreak >= 2) {
                             Text(
-                                text = tvBidiIsolate("×${PersianDigits.format(p.currentStreak)}🔥"),
+                                text = tvBidiIsolate("×${PersianDigits.format(p.currentStreak)}"),
                                 style = tvTightTextStyle(
                                     base = MaterialTheme.typography.labelSmall,
                                     fontSize = if (compact) 9.sp else 10.sp,
@@ -1377,12 +1377,7 @@ private fun TriviaStandingRow(
     compact: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val medal = when (standing.rank) {
-        1 -> "🥇"
-        2 -> "🥈"
-        3 -> "🥉"
-        else -> tvBidiIsolate("${PersianDigits.format(standing.rank)}.")
-    }
+    val medal = tvBidiIsolate("${PersianDigits.format(standing.rank)}.")
     val isChampion = standing.rank == 1
     Surface(
         modifier = modifier,

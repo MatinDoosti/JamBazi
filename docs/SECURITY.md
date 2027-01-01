@@ -12,11 +12,12 @@
 - `RoomGameRaftBridge` exposes `proposerPlayerId` and `consensusLogicalMs` in `GameSessionContext`.
 - All networked game commands (including Chess, TajerShahr, Mafia dealer commits, `RoomGovernanceStateMachine`, and all 7 `-actor:` state machines) enforce strict `proposerPlayerId` authorization.
 
-## 17/17 Cryptographically Sealed Hidden-Information Plugins
-All 17 hidden-information/sealed plugins enforce `requiresPrivateSealing = true` and `hiddenStateSealerHook.isSealingEnabled = true`:
+## 19/19 Cryptographically Sealed Hidden-Information Plugins
+All 19 hidden-information/sealed plugins enforce `requiresPrivateSealing = true` and `hiddenStateSealerHook.isSealingEnabled = true`:
 - **Original 7:** `chahar_barg`, `codenames`, `haft_khabis`, `hokm`, `mafia`, `spy`, `uno`
 - **Batch 3A (5):** `battleship`, `bluff`, `gol_ya_pooch`, `kahroba`, `pantomime`
 - **Batch 3B (5):** `daberna`, `esm_famil`, `khafashi`, `sher_yadet_nare`, `trivia`
+- **v1.1 / v1.6.0 New Flagship Games (2):** `dasteh_joor` (`JBDJ` — 18th sealed plugin, direct A→B HPKE card pass via `CardDeckHpkeEngine` + 128B fixed padding + `localReactionMs` anti-cheat bounds), `takhteh_gachi` (`JBTG` — 19th sealed plugin, 256B fixed-padded word choices/secret word via `TakhtehGachiWordSealer` + private anti-leak fuzzy guess handling)
 
 Key guarantees:
 - **Fixed-length block padding** prior to Tink HPKE sealing to eliminate ciphertext-length side channels.

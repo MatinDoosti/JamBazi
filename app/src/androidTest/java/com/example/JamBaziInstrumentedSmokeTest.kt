@@ -163,7 +163,7 @@ class JamBaziInstrumentedSmokeTest {
             store1.evaluateAndObservePeer(peerIdentity, participantKey = "p1")
             store1.markSasVerified(
                 peerId = PeerId(peerIdentity.peerId.value),
-                sasCode = SasCode("123456", "abcdef"),
+                sasCode = SasCode("123456", "01234567"),
                 nowLogicalMs = 1_000L,
                 participantKey = "p1"
             )

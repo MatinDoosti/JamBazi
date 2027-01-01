@@ -1425,7 +1425,7 @@ internal fun GameShowScoreRibbon(
                     )
                     if (streak >= 2) {
                         Text(
-                            text = "🔥${PersianDigits.format(streak)}",
+                            text = "×${PersianDigits.format(streak)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = VinylGoldLight
                         )
@@ -1472,7 +1472,7 @@ internal fun SongAnswerRevealFlipCard(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "خوب گوش کن! جواب روی کارت پنهان است 🎵",
+                        text = "خوب گوش کن! جواب روی کارت پنهان است",
                         style = MaterialTheme.typography.labelSmall,
                         color = StageTextSecondary,
                         textAlign = TextAlign.Center

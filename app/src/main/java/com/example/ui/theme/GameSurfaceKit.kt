@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1290,7 +1291,12 @@ fun PlayerSeatPlate(
                 )
             ) {
                 if (isHakem) {
-                    Text(text = "👑", fontSize = if (compact) 10.sp else 12.sp)
+                    Icon(
+                        imageVector = Icons.Filled.WorkspacePremium,
+                        contentDescription = null,
+                        tint = Color(0xFFF5D27A),
+                        modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+                    )
                 }
                 if (isBot) {
                     Box(

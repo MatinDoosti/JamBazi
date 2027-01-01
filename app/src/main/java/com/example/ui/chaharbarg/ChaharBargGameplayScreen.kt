@@ -439,9 +439,9 @@ fun ChaharBargGameplayScreen(
 
                 lastTurnReportFa = when {
                     surNow != null && surNow.isJackSur ->
-                        "✨ سور سرباز! +۱۰ امتیاز برای ${if (actorIsLocal) "شما" else actorShort}"
+                        "سور سرباز! +۱۰ امتیاز برای ${if (actorIsLocal) "شما" else actorShort}"
                     surNow != null ->
-                        "✨ سور! +۵ امتیاز برای ${if (actorIsLocal) "شما" else actorShort}"
+                        "سور! +۵ امتیاز برای ${if (actorIsLocal) "شما" else actorShort}"
                     playedCard != null && actorIsLocal ->
                         "شما با ${playedCard.displayTitleFa()}، ${PersianDigits.format(removedWithIdx.size)} برگ جمع کردید"
                     playedCard != null ->
@@ -1329,7 +1329,7 @@ fun ChaharBargGameplayScreen(
                         else -> null
                     }
                     val cbTurnRibbonText = when {
-                        showSurBanner -> if (cbState.lastSurEvent.isJackSur) "✨ سور سرباز! +۱۰" else "✨ سور! +۵"
+                        showSurBanner -> if (cbState.lastSurEvent.isJackSur) "سور سرباز! +۱۰" else "سور! +۵"
                         isMyTurn -> "نوبت شما!"
                         else -> ""
                     }

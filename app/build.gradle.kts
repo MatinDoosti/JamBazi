@@ -14,8 +14,8 @@ android {
     applicationId = "com.jambazi.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 6
-    versionName = "1.5.0"
+    versionCode = 7
+    versionName = "1.6.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -240,7 +240,7 @@ tasks.register<org.gradle.jvm.tasks.Jar>("packageRelayServerJar") {
     attributes(
       "Main-Class" to "com.example.transport.relay.JamBaziRelayServerCliKt",
       "Implementation-Title" to "JamBazi Zero-Knowledge Relay Server",
-      "Implementation-Version" to (android.defaultConfig.versionName ?: "1.5.0")
+      "Implementation-Version" to (android.defaultConfig.versionName ?: "1.6.0")
     )
   }
 }

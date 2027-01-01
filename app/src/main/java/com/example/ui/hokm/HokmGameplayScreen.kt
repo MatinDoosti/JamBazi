@@ -1304,7 +1304,7 @@ fun HokmGameplayScreen(
                                 .zIndex(3f)
                         ) {
                             GameMomentBanner(
-                                titleFa = "👑 قرعه‌کشی حاکم: $hakemName با آس$aceLabel حاکم شد",
+                                titleFa = "قرعه‌کشی حاکم: $hakemName با آس$aceLabel حاکم شد",
                                 subtitleFa = null,
                                 icon = Icons.Rounded.AutoAwesome,
                                 accentColor = SaffronGold,
@@ -1593,7 +1593,7 @@ fun HokmGameplayScreen(
                         hokmState.teamAssignmentsByPlayer[sweepForPopup.completedTrick.winnerPlayerId] ==
                         hokmState.teamAssignmentsByPlayer[localId])
                 FloatingDeltaPopup(
-                    text = if (wonByMe) "+۱ دست 🏆" else "دست حریف",
+                    text = if (wonByMe) "+۱ دست" else "دست حریف",
                     trigger = "hokm_trick_${sweepForPopup.id}",
                     positive = wonByMe,
                     modifier = Modifier

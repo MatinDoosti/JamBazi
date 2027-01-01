@@ -624,7 +624,7 @@ private fun MatchHistoryCard(match: PartyMatchRecord) {
                     ) {
                         Text(
                             text = if (p.isWinner) {
-                                "🏆 ${p.displayNameFa}: ${PersianDigits.format(p.totalScore)}"
+                                "★ ${p.displayNameFa}: ${PersianDigits.format(p.totalScore)}"
                             } else {
                                 "${p.displayNameFa}: ${PersianDigits.format(p.totalScore)}"
                             },

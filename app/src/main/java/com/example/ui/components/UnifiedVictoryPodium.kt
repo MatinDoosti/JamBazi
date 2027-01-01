@@ -284,7 +284,7 @@ fun UnifiedVictoryPodiumCard(
                             modifier = Modifier.testTag("unified_podium_tie_banner")
                         ) {
                             Text(
-                                text = "🤝 مساوی در صدر — قهرمانی مشترک",
+                                text = "مساوی در صدر — قهرمانی مشترک",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = PodiumPalette.GoldRim,

@@ -1481,9 +1481,9 @@ fun KahrobaGameplayScreen(
                                 val isLocal = localPlayer?.playerId == st.playerId
                                 val penalty = p?.reservedPenaltyPoints ?: 0
                                 val rankMedal = when (st.rank) {
-                                    1 -> "🥇"
-                                    2 -> "🥈"
-                                    3 -> "🥉"
+                                    1 -> "۱."
+                                    2 -> "۲."
+                                    3 -> "۳."
                                     else -> "${st.rank}."
                                 }
                                 Surface(

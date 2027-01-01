@@ -2,6 +2,21 @@
 
 All notable milestones and release changes for **JamBazi (`com.jambazi.app`)** are documented here.
 
+## v1.6.0 (v1.1 Master Upgrade Edition) — Batches A–I Release Gate
+
+### Highlights
+- **Version & Scope:** Bumped to `versionCode = 7`, `versionName = "1.6.0"` (**26 registered games**, **19/19 HPKE-sealed hidden-information plugins**, **20 Solo AI games**, **25 Pass-and-Play games**, **26/26 dedicated `*SettingsSheet.kt`**, **26/26 `TabletopEmoteOverlay`**).
+- **Batch A — Shared Visual, Motion, Audio & Perf Core:** Expanded `GameSfxSynthesizer` to **41** procedural cues, added semantic `TabletopHaptics`, new `GameSurfaceTheme` presets (`CHALKBOARD_GREEN/BLACK`, `SLAP_FELT_EMERALD`, `NOIR_NIGHT`), `BezierArcFlightOverlay`, `ScreenRecoilModifier`, `ShockwaveRippleOverlay`, reduced-motion guards, and `PersianFuzzyMatcher`.
+- **Batch B — Lobby, Party Flow, Social & Podium Leap:** Added `LobbyOvalTableSeatRing`, backward-compatible `JBG1` v2 next-game voting (`OP_PROPOSE_NEXT_GAME_VOTE` / `OP_CAST_NEXT_GAME_VOTE` / `OP_RESOLVE_NEXT_GAME_VOTE`), built-in **Quick / Classic / Pro** preset chips with 1-line Persian hints, auto-presented animated 3-step `UnifiedVictoryPodium`, 12 `TabletopEmotes` + PnP emote host, and 3-step swipe `GameQuickGuideSheet`.
+- **Batch C — Game #25 «دسته‌جور» (`dasteh_joor` / `JBDJ`):** 3–8p category card-passing & hand-slap game, 18th HPKE-sealed plugin reusing `CardDeckHpkeEngine` (direct A→B sealed pass, 128B fixed padding), `localReactionMs` anti-cheat validation, Classic/Fast/Bluff modes, 3-difficulty reaction bots, and `MultiTouchRadialSlapPad` Pass-and-Play.
+- **Batch D — Game #26 «تخته گچی» (`takhteh_gachi` / `JBTG`):** Chalkboard Draw & Guess (Team Live / Team PnP + 10s steal / Individual Typing), 19th HPKE-sealed plugin (256B fixed padding), dual-channel `JBSM` live stroke stream + quantized RDP `JBTG` Raft keyframes (`<= 8 KiB/turn`), private anti-leak `PersianFuzzyMatcher` hints, 30s letter reveal, majority cheat vote, and drawer disconnect handoff.
+- **Batches E–H — Waves 1–4 Polish Across All 24 Existing Games:** Added missing `*SettingsSheet.kt` experiences, `Solo*SetupDialog`s, emotes, motion/SFX/haptics upgrades, `drawWithCache` & reduced-motion guards, content expansions, and targeted bug fixes across Card/Baseline, Board/Action, Social/Bluff, and Word/Trivia/Music/Party games.
+- **Batch I — Final Release Gate, R8 Audit, Smoke Test Fix & Static Sweep:**
+  - Updated `JamBaziInstrumentedSmokeTest.kt` `SasCode("123456", "abcdef")` → valid 8-hex `SasCode("123456", "01234567")`.
+  - Audited `app/proguard-rules.pro` for `DastehJoor`/`JBDJ`, `TakhtehGachi`/`JBTG`, `JBSM`, `JBG1` v2, and added `GameSurfaceTheme` enum keep rule; R8 release build succeeded with zero `missing_rules.txt`.
+  - Removed remaining stray pictographic emojis across Batch A–H UI files (verified zero remaining in `app/src/main/java/com/example/ui/`), kept single-weight `vazirmatn.ttf` intact for `ThemeAndBackupPolicyRobolectricTest`, and verified clean UTF-8 Persian strings.
+  - **Verification:** `1,233/1,233` unit & Robolectric tests passing across `237` suites (`failures=0, errors=0, skipped=0`), `0` Kotlin compiler warnings across Debug/Release/UnitTest/AndroidTest, `lintVitalRelease` passed, `app-release-unsigned.apk`: **`11,412,922` bytes (`10.88 MiB`)**, `app-debug.apk`: **`37,055,541` bytes (`35.34 MiB`)**, `app-debug-androidTest.apk`: **`967,213` bytes (`944.5 KiB`)**.
+
 ## v1.5.0-rc1 — Full Security, Gameplay, Sealing & Android 15/16 Release Gate (Batches 1–4)
 
 ### Highlights

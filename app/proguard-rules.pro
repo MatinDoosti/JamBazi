@@ -52,7 +52,8 @@
 -keep class androidx.datastore.preferences.** { *; }
 
 # Public enum & wire-code models relying on values() / valueOf() (including RaftLogEntryType.valueOf
-# and all 24 game plugins under com.example.game.**)
+# and all 26 game plugins under com.example.game.**, including DastehJoor/JBDJ and TakhtehGachi/JBTG,
+# plus JBSM live stroke/private messages and JBG1 v2 next-game vote opcodes)
 -keepclassmembers enum com.example.core.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
@@ -99,6 +100,11 @@
     <fields>;
 }
 -keepclassmembers enum com.example.ui.theme.AppThemeMode {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.ui.theme.GameSurfaceTheme {
     public static **[] values();
     public static ** valueOf(java.lang.String);
     <fields>;
