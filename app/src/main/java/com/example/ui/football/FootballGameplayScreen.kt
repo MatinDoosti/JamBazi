@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -72,6 +71,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -101,6 +101,10 @@ import com.example.game.football.FootballTeam
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.screenRecoil
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.GamePacingConfig
@@ -171,8 +175,11 @@ fun FootballGameplayScreen(
     var activeBannerIsFoul by remember { mutableStateOf(false) }
     var activeBannerIsGoal by remember { mutableStateOf(false) }
     var showConfetti by remember { mutableStateOf(false) }
-    var rippleTeam by remember { mutableStateOf<FootballTeam?>(null) }
-    var rippleStrength by remember { mutableFloatStateOf(0f) }
+    val matchKey = state.matchStartLogicalMs ?: state.playerOneId
+    var rippleTeam by remember(matchKey) { mutableStateOf<FootballTeam?>(null) }
+    var rippleStrength by remember(matchKey) { mutableFloatStateOf(0f) }
+    var goalFlashSeq by remember(matchKey) { mutableLongStateOf(0L) }
+    var isEmoteStripOpen by remember(matchKey) { mutableStateOf(false) }
     var animNowNs by remember { mutableLongStateOf(0L) }
     var sparkSeq by remember { mutableLongStateOf(0L) }
     val sparks = remember { mutableStateListOf<ImpactSparkFx>() }
@@ -341,6 +348,7 @@ fun FootballGameplayScreen(
                             showConfetti = animationsEnabled
                             rippleTeam = res.goalScoredBy
                             rippleStrength = 1f
+                            goalFlashSeq++
                         }
                     }
 
@@ -428,7 +436,14 @@ fun FootballGameplayScreen(
     FootballTableShell(
         isIce = isIce,
         isVictory = isVictory,
-        modifier = modifier.testTag("football_gameplay_screen")
+        modifier = modifier
+            .screenRecoil(
+                triggerKey = if (goalFlashSeq > 0L) goalFlashSeq else null,
+                amplitudePx = 11f,
+                vignetteColor = Color(0xFFFDE047),
+                vignetteMaxAlpha = 0.22f
+            )
+            .testTag("football_gameplay_screen")
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -557,12 +572,40 @@ fun FootballGameplayScreen(
             }
         }
 
-        // Celebratory Confetti Cannon on goals & match victory
+        // Celebratory Confetti Cannon & Shockwave flash on goals & match victory
+        ShockwaveRippleOverlay(
+            triggerKey = if (goalFlashSeq > 0L) goalFlashSeq else null,
+            ringColor = Color(0xFFFDE047),
+            ringCount = 3
+        )
         ConfettiCannonOverlay(
             active = showConfetti && animationsEnabled && !GamePacingConfig.instantForTests,
             modifier = Modifier.fillMaxSize(),
             particleCount = 60,
             durationMs = 2_400
+        )
+
+        if (!isVictory) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 10.dp, bottom = 10.dp)
+            )
+        }
+        TabletopEmoteOverlayLayer(
+            localPlayerId = localPlayerId ?: state.playerOneId,
+            seatOrder = listOf(state.playerOneId, state.playerTwoId),
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            peripheralSeatLayout = false,
+            topClearance = 64.dp,
+            bottomStripClearance = 68.dp,
+            bottomBubbleClearance = 74.dp,
+            compactViewport = true
         )
 
         // Victory Podium Overlay (sibling scrim, unmerged semantics)
@@ -636,7 +679,7 @@ private fun FootballStadiumPitchContainer(
                 )
 
                 // Lightweight 60fps dynamic overlay (caps, ball, slingshot guide, rippling net, sparks)
-                Canvas(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("football_pitch_canvas")
@@ -719,25 +762,28 @@ private fun FootballStadiumPitchContainer(
                                 }
                             }
                         }
-                ) {
-                    drawFootballDynamicLayer(
-                        viewport = viewport,
-                        world = displayedWorld,
-                        colorP1 = state.colorOf(FootballTeam.BOTTOM_ONE),
-                        colorP2 = state.colorOf(FootballTeam.TOP_TWO),
-                        activeTeam = state.activeTeam,
-                        highlightTurnRings = canHumanInteract,
-                        turnPulsePhase = turnPulse,
-                        aimPreview = aimPreview,
-                        sparks = sparks,
-                        nowNs = animNowNs,
-                        goalNetRippleSide = rippleTeam,
-                        goalNetRippleStrength = rippleStrength,
-                        jerseyPaint = jerseyPaint,
-                        drawGoalRippleOverlay = true,
-                        sprites = sprites
-                    )
-                }
+                        .drawWithCache {
+                            onDrawBehind {
+                                drawFootballDynamicLayer(
+                                    viewport = viewport,
+                                    world = displayedWorld,
+                                    colorP1 = state.colorOf(FootballTeam.BOTTOM_ONE),
+                                    colorP2 = state.colorOf(FootballTeam.TOP_TWO),
+                                    activeTeam = state.activeTeam,
+                                    highlightTurnRings = canHumanInteract,
+                                    turnPulsePhase = turnPulse,
+                                    aimPreview = aimPreview,
+                                    sparks = sparks,
+                                    nowNs = animNowNs,
+                                    goalNetRippleSide = rippleTeam,
+                                    goalNetRippleStrength = rippleStrength,
+                                    jerseyPaint = jerseyPaint,
+                                    drawGoalRippleOverlay = true,
+                                    sprites = sprites
+                                )
+                            }
+                        }
+                )
 
                 // Switch back to RTL for Persian overlay pills & banners
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -813,7 +859,7 @@ private fun FootballStadiumPitchContainer(
                                     .padding(bottom = 8.dp)
                             ) {
                                 Text(
-                                    text = "گل طلایی! اولین گل قهرمان است ⚡",
+                                    text = "گل طلایی! اولین گل قهرمان است",
                                     style = fbTightTextStyle(MaterialTheme.typography.labelSmall, 11.sp, 14.sp),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = FootballTablePalette.IvoryCream,
@@ -1414,7 +1460,7 @@ private fun FootballVictoryOverlay(
     val reasonFa = when (state.finishReason) {
         FootballFinishReason.GOAL_TARGET_REACHED -> "کسب حد نصاب گل قهرمانی!"
         FootballFinishReason.TIME_UP -> "تمام وقت! • پایان وقت قانونی ۲ دقیقه‌ای"
-        FootballFinishReason.GOLDEN_GOAL -> "پیروزی با گل طلایی! ⚡"
+        FootballFinishReason.GOLDEN_GOAL -> "پیروزی با گل طلایی!"
         FootballFinishReason.RESIGNATION -> "انصراف حریف"
         null -> "پایان مسابقه"
     }

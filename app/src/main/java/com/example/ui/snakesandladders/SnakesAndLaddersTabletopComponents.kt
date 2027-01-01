@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
@@ -162,15 +163,11 @@ internal fun SnakesSeatBadgeCard(
                     }
                 }
                 if (player.frozenTurns > 0) {
-                    Text(
-                        text = "❄",
-                        style = snakesTightTextStyle(
-                            base = MaterialTheme.typography.labelSmall,
-                            fontSize = if (compact) 8.5.sp else 9.sp,
-                            lineHeight = 10.sp
-                        ),
-                        color = Color(0xFF5EEAD4),
-                        maxLines = 1
+                    Icon(
+                        imageVector = Icons.Filled.AcUnit,
+                        contentDescription = "متوقف",
+                        tint = Color(0xFF5EEAD4),
+                        modifier = Modifier.size(if (compact) 11.dp else 13.dp)
                     )
                 }
             }

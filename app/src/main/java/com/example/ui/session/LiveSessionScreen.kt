@@ -284,6 +284,10 @@ fun LiveSessionScreen(
     onSaveDastehJoorConfig: (com.example.game.dastehjoor.DastehJoorConfig) -> Unit = {},
     onSaveKahrobaConfig: (com.example.game.kahroba.KahrobaRulesConfig) -> Unit = {},
     onSaveTajerShahrConfig: (com.example.game.tajershahr.TajerRulesConfig) -> Unit = {},
+    onSaveBattleshipConfig: (com.example.game.battleship.BattleshipRulesConfig) -> Unit = {},
+    onSaveChessConfig: (com.example.game.chess.ChessRulesConfig) -> Unit = {},
+    onSaveFootballConfig: (com.example.game.football.FootballRulesConfig) -> Unit = {},
+    onSaveSnakesAndLaddersConfig: (com.example.game.snakesandladders.SnakesAndLaddersRulesConfig) -> Unit = {},
     onSaveTakhtehGachiConfig: (com.example.game.takhtehgachi.TakhtehGachiConfig) -> Unit = {},
     onStartMatch: () -> Unit,
     onKickPlayer: (PlayerId) -> Unit,
@@ -538,7 +542,11 @@ fun LiveSessionScreen(
             uiState.showDotsAndBoxesSettingsSheet ||
             uiState.showEsmFamilSettingsSheet ||
             uiState.showKahrobaSettingsSheet ||
-            uiState.showTajerShahrSettingsSheet
+            uiState.showTajerShahrSettingsSheet ||
+            uiState.showBattleshipSettingsSheet ||
+            uiState.showChessSettingsSheet ||
+            uiState.showFootballSettingsSheet ||
+            uiState.showSnakesAndLaddersSettingsSheet
         )
     val isMatchFinishedNow = room.phase == RoomPhase.IN_MATCH && (
         esmState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ||
@@ -855,6 +863,46 @@ fun LiveSessionScreen(
         com.example.ui.tajershahr.TajerShahrSettingsSheet(
             currentConfig = currentConfig,
             onApply = onSaveTajerShahrConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showBattleshipSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.battleship.BattleshipRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.battleship.BattleshipRulesConfig() }
+        }
+        com.example.ui.battleship.BattleshipSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveBattleshipConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showChessSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.chess.ChessRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.chess.ChessRulesConfig() }
+        }
+        com.example.ui.chess.ChessSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveChessConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showFootballSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.football.FootballRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.football.FootballRulesConfig() }
+        }
+        com.example.ui.football.FootballSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveFootballConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showSnakesAndLaddersSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.snakesandladders.SnakesAndLaddersRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.snakesandladders.SnakesAndLaddersRulesConfig() }
+        }
+        com.example.ui.snakesandladders.SnakesAndLaddersSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveSnakesAndLaddersConfig,
             onDismiss = onCloseEsmFamilSettings
         )
     } else if (room.phase == RoomPhase.IN_MATCH && menschState != null) {

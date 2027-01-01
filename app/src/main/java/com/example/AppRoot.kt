@@ -952,19 +952,17 @@ fun AppRoot(
                 )
             }
             DotsAndBoxesConstants.GAME_ID -> {
-                SoloCardGameSetupDialog(
-                    gameId = DotsAndBoxesConstants.GAME_ID,
-                    initialDifficulty = homeState.botDifficulty,
-                    onStartSoloDotsAndBoxes = { botCount, config ->
+                com.example.ui.dotsandboxes.SoloDotsAndBoxesSetupDialog(
+                    initialBotDifficulty = homeState.botDifficulty,
+                    onStart = { totalPlayers, _, config ->
                         selectedSoloGameId = null
                         resolvedSessionViewModel.onPreselectGame(soloGameId)
                         resolvedSessionViewModel.createSoloDotsAndBoxesRoom(
-                            botCount = botCount,
+                            botCount = (totalPlayers - 1).coerceAtLeast(1),
                             config = config,
                             onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                         )
                     },
-                    onSaveAsTable = { table -> resolvedHomeViewModel.saveTablePreset(table) },
                     onDismiss = { selectedSoloGameId = null }
                 )
             }
@@ -1390,6 +1388,10 @@ private fun LiveSessionScreenRoute(
         onSaveDastehJoorConfig = resolvedSessionViewModel::saveDastehJoorConfig,
         onSaveKahrobaConfig = resolvedSessionViewModel::saveKahrobaConfig,
         onSaveTajerShahrConfig = resolvedSessionViewModel::saveTajerShahrConfig,
+        onSaveBattleshipConfig = resolvedSessionViewModel::saveBattleshipConfig,
+        onSaveChessConfig = resolvedSessionViewModel::saveChessConfig,
+        onSaveFootballConfig = resolvedSessionViewModel::saveFootballConfig,
+        onSaveSnakesAndLaddersConfig = resolvedSessionViewModel::saveSnakesAndLaddersConfig,
         onSaveTakhtehGachiConfig = resolvedSessionViewModel::saveTakhtehGachiConfig,
         onStartMatch = resolvedSessionViewModel::startMatch,
         onKickPlayer = resolvedSessionViewModel::kickPlayer,

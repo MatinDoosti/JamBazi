@@ -123,8 +123,7 @@ object ChessBotAi {
     )
 
     private class SearchContext(
-        val startMs: Long,
-        val deadlineMs: Long,
+        val deadlineNanos: Long,
         val maxNodes: Long,
         val maxQuiescenceDepth: Int,
         val baseHistory: Map<Long, Int>,
@@ -142,7 +141,7 @@ object ChessBotAi {
                 aborted = true
                 return
             }
-            if ((nodes and 1023L) == 0L && System.currentTimeMillis() >= deadlineMs) {
+            if ((nodes and 1023L) == 0L && System.nanoTime() >= deadlineNanos) {
                 aborted = true
             }
         }
@@ -191,7 +190,8 @@ object ChessBotAi {
 
         val fb = FastBoard.from(state)
         val clampedBudget = maxTimeMs.coerceIn(100L, 1_150L)
-        val startMs = System.currentTimeMillis()
+        val startNanos = System.nanoTime()
+        val deadlineNanos = startNanos + clampedBudget * 1_000_000L
 
         val (targetDepth, qDepth, maxNodes) = when (difficulty) {
             BotDifficulty.EASY -> Triple(2, 1, 20_000L)
@@ -207,8 +207,7 @@ object ChessBotAi {
         }
 
         val ctx = SearchContext(
-            startMs = startMs,
-            deadlineMs = startMs + clampedBudget,
+            deadlineNanos = deadlineNanos,
             maxNodes = maxNodes,
             maxQuiescenceDepth = qDepth,
             baseHistory = state.positionHistory,
@@ -228,8 +227,8 @@ object ChessBotAi {
             if (ctx.aborted) break
             // For depth 5 on HARD, only launch if plenty of budget remains
             if (difficulty == BotDifficulty.HARD && depth == 5) {
-                val elapsed = System.currentTimeMillis() - startMs
-                if (elapsed > clampedBudget / 3L || ctx.nodes > maxNodes / 2L) break
+                val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+                if (elapsedMs > clampedBudget / 3L || ctx.nodes > maxNodes / 2L) break
             }
             val iterScores = ArrayList<Pair<Int, Int>>(rootCount)
             val ttRootBest = tt?.probeBestMove(fb.zobristHash) ?: 0

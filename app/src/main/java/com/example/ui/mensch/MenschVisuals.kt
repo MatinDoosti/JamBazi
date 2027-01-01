@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -422,8 +423,15 @@ internal fun MenschSeatBadgeCard(
                         )
                         if (!compact && captures > 0) {
                             Spacer(modifier = Modifier.width(3.dp))
+                            Icon(
+                                imageVector = Icons.Filled.CloseFullscreen,
+                                contentDescription = "زدن حریف",
+                                tint = Color(0xFFFCA5A5),
+                                modifier = Modifier.size(9.dp)
+                            )
+                            Spacer(modifier = Modifier.width(1.dp))
                             Text(
-                                text = menschBidiIsolate("⚔${PersianDigits.format(captures)}"),
+                                text = menschBidiIsolate(PersianDigits.format(captures)),
                                 style = menschTightTextStyle(
                                     base = MaterialTheme.typography.labelSmall,
                                     fontSize = 8.5.sp,

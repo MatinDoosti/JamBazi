@@ -64,6 +64,10 @@ import com.example.game.snakesandladders.SnakesAndLaddersTurnEvent
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.screenRecoil
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
@@ -138,6 +142,10 @@ fun SnakesAndLaddersGameplayScreen(
         mutableStateOf(Triple(state.rngStep, state.eventHistory.size, state.lastEvent?.summaryFa))
     }
     var lastEnqueuedDiceStep by remember { mutableIntStateOf(state.rngStep) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
+    var specialShockwaveSeq by remember { mutableIntStateOf(0) }
+    var specialShockwaveColor by remember { mutableStateOf(SnakesPalette.EmeraldClimb) }
+    var snakeRecoilSeq by remember { mutableIntStateOf(0) }
     val animChannel = remember { Channel<QueuedSnakesTurn>(Channel.UNLIMITED) }
 
     LaunchedEffect(animChannel) {
@@ -255,6 +263,8 @@ fun SnakesAndLaddersGameplayScreen(
                     popupText = "پله!"
                     popupTrigger += 1
                     ceremonyBanner = Triple("صعود از نردبان!", R.drawable.ic_sal_ladder_emblem, SnakesPalette.EmeraldClimb)
+                    specialShockwaveColor = SnakesPalette.EmeraldClimb
+                    specialShockwaveSeq += 1
                     GameSfxSynthesizer.play(GameSfxCue.LADDER_CLIMB)
                     haptics.accentPulse()
                     delay(GamePacingConfig.boardSpecialCuePauseMs())
@@ -283,6 +293,9 @@ fun SnakesAndLaddersGameplayScreen(
                     popupText = "مار!"
                     popupTrigger += 1
                     ceremonyBanner = Triple("نیش مار!", R.drawable.ic_sal_snake_emblem, SnakesPalette.CrimsonBite)
+                    specialShockwaveColor = SnakesPalette.CrimsonBite
+                    specialShockwaveSeq += 1
+                    snakeRecoilSeq += 1
                     GameSfxSynthesizer.play(GameSfxCue.SNAKE_SLIDE)
                     haptics.accentPulse()
 
@@ -395,7 +408,12 @@ fun SnakesAndLaddersGameplayScreen(
 
     SnakesWoodTableShell(
         victoryGlow = isFinished,
-        modifier = modifier
+        modifier = modifier.screenRecoil(
+            triggerKey = if (snakeRecoilSeq > 0) snakeRecoilSeq else null,
+            amplitudePx = 10f,
+            vignetteColor = SnakesPalette.CrimsonBite,
+            vignetteMaxAlpha = 0.22f
+        )
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -770,9 +788,39 @@ fun SnakesAndLaddersGameplayScreen(
                 }
             }
 
+            ShockwaveRippleOverlay(
+                triggerKey = if (specialShockwaveSeq > 0) specialShockwaveSeq else null,
+                ringColor = specialShockwaveColor,
+                ringCount = 3,
+                modifier = Modifier.zIndex(19f)
+            )
             ConfettiCannonOverlay(
                 active = isFinished && animationsEnabled,
                 modifier = Modifier.zIndex(20f)
+            )
+
+            if (!isFinished) {
+                TabletopEmoteTriggerButton(
+                    isOpen = isEmoteStripOpen,
+                    onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
+                        .padding(start = 10.dp, bottom = 10.dp)
+                        .zIndex(18f)
+                )
+            }
+            TabletopEmoteOverlayLayer(
+                localPlayerId = localPlayerId,
+                seatOrder = state.players.map { it.playerId },
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                peripheralSeatLayout = true,
+                topClearance = 56.dp,
+                bottomStripClearance = 82.dp,
+                bottomBubbleClearance = 92.dp,
+                compactViewport = true
             )
         }
     }

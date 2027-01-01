@@ -1,7 +1,6 @@
 package com.example.ui.battleship
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Anchor
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -554,7 +554,8 @@ fun DrawScope.drawWarshipHull(
 
     val cx = startX + rectW / 2f
     val cy = startY + rectH / 2f
-    val angle = if (ship.orientation == ShipOrientation.VERTICAL) 90f else 0f
+    val angle = (if (ship.orientation == ShipOrientation.VERTICAL) 90f else 0f) +
+        if (isSunk && !isMini) 2.8f else 0f
 
     rotate(degrees = angle, pivot = Offset(cx, cy)) {
         val left = cx - lengthPx / 2f + pad
@@ -1234,63 +1235,65 @@ fun NavalShipSilhouette(
     modifier: Modifier = Modifier
 ) {
     val scratch = remember { BattleshipDrawScratch() }
-    Canvas(modifier = modifier) {
-        val h = size.height
-        val w = size.width
-        val padX = 1.5f
-        val padY = 1f
-        val left = padX
-        val top = padY
-        val right = (w - padX).coerceAtLeast(left + 4f)
-        val bottom = (h - padY).coerceAtLeast(top + 3f)
-        val effW = right - left
-        val effH = bottom - top
-        val midY = (top + bottom) * 0.5f
+    Box(
+        modifier = modifier.drawWithCache {
+            val h = size.height
+            val w = size.width
+            val padX = 1.5f
+            val padY = 1f
+            val left = padX
+            val top = padY
+            val right = (w - padX).coerceAtLeast(left + 4f)
+            val bottom = (h - padY).coerceAtLeast(top + 3f)
+            val effW = right - left
+            val effH = bottom - top
+            val midY = (top + bottom) * 0.5f
 
-        val path = buildHullSilhouettePath(
-            path = scratch.hullPath,
-            type = type,
-            left = left,
-            top = top,
-            right = right,
-            bottom = bottom,
-            w = effW,
-            h = effH,
-            midY = midY
-        )
-
-        val fill = when {
-            isSunk -> Color(0xFF3E181B)
-            accentTint != null -> accentTint.copy(alpha = 0.85f)
-            else -> BattleshipPalette.SteelHullLight
-        }
-        val stroke = when {
-            isSunk -> BattleshipPalette.SunkOutline.copy(alpha = 0.85f)
-            accentTint != null -> Color.White.copy(alpha = 0.85f)
-            else -> BattleshipPalette.TextIce.copy(alpha = 0.9f)
-        }
-
-        drawPath(path = path, color = fill)
-        drawPath(path = path, color = stroke, style = Stroke(width = 1.1f))
-
-        // Tiny bridge tick
-        drawRoundRect(
-            color = if (isSunk) Color(0x99EF4444) else Color(0xCC0F172A),
-            topLeft = Offset(left + effW * 0.40f, top + effH * 0.24f),
-            size = Size(effW * 0.18f, effH * 0.52f),
-            cornerRadius = CornerRadius(1.5f, 1.5f)
-        )
-
-        if (isSunk) {
-            drawLine(
-                color = Color(0xFFFCA5A5),
-                start = Offset(left + 1f, top + 1f),
-                end = Offset(right - 1f, bottom - 1f),
-                strokeWidth = 1.4f,
-                cap = StrokeCap.Round
+            val path = buildHullSilhouettePath(
+                path = scratch.hullPath,
+                type = type,
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                w = effW,
+                h = effH,
+                midY = midY
             )
+            val fill = when {
+                isSunk -> Color(0xFF3E181B)
+                accentTint != null -> accentTint.copy(alpha = 0.85f)
+                else -> BattleshipPalette.SteelHullLight
+            }
+            val stroke = when {
+                isSunk -> BattleshipPalette.SunkOutline.copy(alpha = 0.85f)
+                accentTint != null -> Color.White.copy(alpha = 0.85f)
+                else -> BattleshipPalette.TextIce.copy(alpha = 0.9f)
+            }
+            onDrawBehind {
+                drawPath(path = path, color = fill)
+                drawPath(path = path, color = stroke, style = Stroke(width = 1.1f))
+
+                // Tiny bridge tick
+                drawRoundRect(
+                    color = if (isSunk) Color(0x99EF4444) else Color(0xCC0F172A),
+                    topLeft = Offset(left + effW * 0.40f, top + effH * 0.24f),
+                    size = Size(effW * 0.18f, effH * 0.52f),
+                    cornerRadius = CornerRadius(1.5f, 1.5f)
+                )
+
+                if (isSunk) {
+                    drawLine(
+                        color = Color(0xFFFCA5A5),
+                        start = Offset(left + 1f, top + 1f),
+                        end = Offset(right - 1f, bottom - 1f),
+                        strokeWidth = 1.4f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
         }
-    }
+    )
 }
 
 /**
@@ -1610,16 +1613,31 @@ private fun CommanderStatsCard(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                text = if (stats.isWinner) "🏆 ${stats.name}" else stats.name,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Black,
-                color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (stats.isWinner) {
+                    Icon(
+                        imageVector = Icons.Filled.EmojiEvents,
+                        contentDescription = null,
+                        tint = BattleshipPalette.GoldAccent,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(14.dp)
+                    )
+                }
+                Text(
+                    text = stats.name,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Black,
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
             StatTelemetryRow(
                 label = "شلیک",
                 value = battleshipBidiIsolate(PersianDigits.format(stats.shotsFired))

@@ -331,7 +331,8 @@ data class ChessBoardState(
 data class ChessRulesConfig(
     val variant: ChessVariant = ChessVariant.CLASSIC,
     val firstPlayerColor: ChessColorPreference = ChessColorPreference.WHITE,
-    val autoRotatePassAndPlay: Boolean = false
+    val autoRotatePassAndPlay: Boolean = false,
+    val boardPalette: ChessBoardPalette = ChessBoardPalette.WALNUT_CLASSIC
 ) {
     fun validate(playerCount: Int = ChessConstants.MIN_PLAYERS): ConfigValidationResult {
         val errors = mutableListOf<String>()
@@ -344,7 +345,8 @@ data class ChessRulesConfig(
     fun toRawConfigMap(): Map<String, String> = mapOf(
         ChessConstants.KEY_VARIANT to variant.wireCode,
         ChessConstants.KEY_WHITE_SEAT to firstPlayerColor.wireCode,
-        ChessConstants.KEY_AUTO_ROTATE to autoRotatePassAndPlay.toString()
+        ChessConstants.KEY_AUTO_ROTATE to autoRotatePassAndPlay.toString(),
+        ChessConstants.KEY_BOARD_PALETTE to boardPalette.wireCode
     )
 
     companion object {
@@ -361,7 +363,8 @@ data class ChessRulesConfig(
                 ChessRulesConfig(
                     variant = ChessVariant.fromWireCode(variantRaw),
                     firstPlayerColor = ChessColorPreference.fromWireCode(colorRaw),
-                    autoRotatePassAndPlay = raw[ChessConstants.KEY_AUTO_ROTATE]?.toBooleanStrictOrNull() ?: false
+                    autoRotatePassAndPlay = raw[ChessConstants.KEY_AUTO_ROTATE]?.toBooleanStrictOrNull() ?: false,
+                    boardPalette = ChessBoardPalette.fromWireCode(raw[ChessConstants.KEY_BOARD_PALETTE])
                 )
             )
         }

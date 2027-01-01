@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -420,120 +419,175 @@ internal fun ChessDynamicHighlightsCanvas(
     checkPulseProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val checkPulseAlpha = checkPulseProvider()
-        val sqW = size.width / 8f
-        val sqH = size.height / 8f
-        val lastFrom = state.lastMove?.from ?: ChessSquare.NONE
-        val lastTo = state.lastMove?.to ?: ChessSquare.NONE
+    val selectedIsPawn = selectedSquare?.let { state.board.pieceAt(it)?.type } == ChessPieceType.PAWN
+    Box(
+        modifier = modifier.drawWithCache {
+            val sqW = size.width / 8f
+            val sqH = size.height / 8f
+            val lastFrom = state.lastMove?.from ?: ChessSquare.NONE
+            val lastTo = state.lastMove?.to ?: ChessSquare.NONE
 
-        // ۱. آخرین حرکت (کهربایی گرم)
-        listOf(lastFrom, lastTo).forEach { sq ->
-            if (sq != ChessSquare.NONE) {
-                val row = ranksOrder.indexOf(ChessSquare.rank(sq))
-                val col = filesOrder.indexOf(ChessSquare.file(sq))
-                if (row in 0..7 && col in 0..7) {
-                    val topLeft = Offset(col * sqW, row * sqH)
-                    drawRect(color = ChessPalette.AmberLastMove, topLeft = topLeft, size = Size(sqW, sqH))
+            val checkCenter = if (inCheckKingSq != ChessSquare.NONE) {
+                val row = ranksOrder.indexOf(ChessSquare.rank(inCheckKingSq))
+                val col = filesOrder.indexOf(ChessSquare.file(inCheckKingSq))
+                if (row in 0..7 && col in 0..7) Offset((col + 0.5f) * sqW, (row + 0.5f) * sqH) else null
+            } else null
+
+            val lastArrowPoints = if (lastFrom != ChessSquare.NONE && lastTo != ChessSquare.NONE && lastFrom != lastTo) {
+                val fr = ranksOrder.indexOf(ChessSquare.rank(lastFrom))
+                val fc = filesOrder.indexOf(ChessSquare.file(lastFrom))
+                val tr = ranksOrder.indexOf(ChessSquare.rank(lastTo))
+                val tc = filesOrder.indexOf(ChessSquare.file(lastTo))
+                if (fr in 0..7 && fc in 0..7 && tr in 0..7 && tc in 0..7) {
+                    val start = Offset((fc + 0.5f) * sqW, (fr + 0.5f) * sqH)
+                    val end = Offset((tc + 0.5f) * sqW, (tr + 0.5f) * sqH)
+                    val dx = end.x - start.x
+                    val dy = end.y - start.y
+                    val len = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+                    val ux = dx / len
+                    val uy = dy / len
+                    val tipEnd = Offset(end.x - ux * sqW * 0.14f, end.y - uy * sqH * 0.14f)
+                    val headLen = sqW * 0.24f
+                    val headHalfW = sqW * 0.13f
+                    val perpX = -uy
+                    val perpY = ux
+                    val headLeft = Offset(tipEnd.x - ux * headLen + perpX * headHalfW, tipEnd.y - uy * headLen + perpY * headHalfW)
+                    val headRight = Offset(tipEnd.x - ux * headLen - perpX * headHalfW, tipEnd.y - uy * headLen - perpY * headHalfW)
+                    Triple(Offset(start.x + ux * sqW * 0.16f, start.y + uy * sqH * 0.16f), tipEnd, headLeft to headRight)
+                } else null
+            } else null
+
+            onDrawBehind {
+                val checkPulseAlpha = checkPulseProvider()
+
+                // ۱. آخرین حرکت (کهربایی گرم + فلش جهت حرکت)
+                listOf(lastFrom, lastTo).forEach { sq ->
+                    if (sq != ChessSquare.NONE) {
+                        val row = ranksOrder.indexOf(ChessSquare.rank(sq))
+                        val col = filesOrder.indexOf(ChessSquare.file(sq))
+                        if (row in 0..7 && col in 0..7) {
+                            val topLeft = Offset(col * sqW, row * sqH)
+                            drawRect(color = ChessPalette.AmberLastMove, topLeft = topLeft, size = Size(sqW, sqH))
+                            drawRect(
+                                color = ChessPalette.AmberLastMoveEdge,
+                                topLeft = topLeft + Offset(1f, 1f),
+                                size = Size((sqW - 2f).coerceAtLeast(1f), (sqH - 2f).coerceAtLeast(1f)),
+                                style = Stroke(width = (sqW * 0.045f).coerceAtLeast(1f))
+                            )
+                        }
+                    }
+                }
+                if (lastArrowPoints != null) {
+                    val (aStart, aTip, headPts) = lastArrowPoints
+                    val arrowColor = Color(0x88F5C453)
+                    drawLine(
+                        color = arrowColor,
+                        start = aStart,
+                        end = aTip,
+                        strokeWidth = (sqW * 0.075f).coerceAtLeast(2.2f),
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = arrowColor,
+                        start = aTip,
+                        end = headPts.first,
+                        strokeWidth = (sqW * 0.07f).coerceAtLeast(2f),
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = arrowColor,
+                        start = aTip,
+                        end = headPts.second,
+                        strokeWidth = (sqW * 0.07f).coerceAtLeast(2f),
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // ۲. خانه انتخاب‌شده (هاله برنجی نرم)
+                if (selectedSquare != null) {
+                    val row = ranksOrder.indexOf(ChessSquare.rank(selectedSquare))
+                    val col = filesOrder.indexOf(ChessSquare.file(selectedSquare))
+                    if (row in 0..7 && col in 0..7) {
+                        val topLeft = Offset(col * sqW, row * sqH)
+                        drawRect(color = ChessPalette.SelectHaloFill, topLeft = topLeft, size = Size(sqW, sqH))
+                        drawRect(
+                            color = ChessPalette.SelectHaloStroke,
+                            topLeft = topLeft + Offset(1.5f, 1.5f),
+                            size = Size((sqW - 3f).coerceAtLeast(1f), (sqH - 3f).coerceAtLeast(1f)),
+                            style = Stroke(width = (sqW * 0.075f).coerceAtLeast(1.8f))
+                        )
+                    }
+                }
+
+                // ۳. هشدار قرمز ضربان‌دار زیر شاه کیش‌شده
+                if (checkCenter != null && checkPulseAlpha > 0f) {
+                    val topLeft = Offset(checkCenter.x - sqW / 2f, checkCenter.y - sqH / 2f)
                     drawRect(
-                        color = ChessPalette.AmberLastMoveEdge,
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                ChessPalette.CrimsonCheck.copy(alpha = checkPulseAlpha),
+                                ChessPalette.CrimsonCheckDeep.copy(alpha = checkPulseAlpha * 0.62f),
+                                Color.Transparent
+                            ),
+                            center = checkCenter,
+                            radius = sqW * 0.72f
+                        ),
+                        topLeft = topLeft,
+                        size = Size(sqW, sqH)
+                    )
+                    drawRect(
+                        color = ChessPalette.CrimsonCheck.copy(alpha = (checkPulseAlpha + 0.12f).coerceAtMost(1f)),
                         topLeft = topLeft + Offset(1f, 1f),
                         size = Size((sqW - 2f).coerceAtLeast(1f), (sqH - 2f).coerceAtLeast(1f)),
-                        style = Stroke(width = (sqW * 0.045f).coerceAtLeast(1f))
+                        style = Stroke(width = (sqW * 0.06f).coerceAtLeast(1.5f))
                     )
                 }
-            }
-        }
 
-        // ۲. خانه انتخاب‌شده (هاله برنجی نرم)
-        if (selectedSquare != null) {
-            val row = ranksOrder.indexOf(ChessSquare.rank(selectedSquare))
-            val col = filesOrder.indexOf(ChessSquare.file(selectedSquare))
-            if (row in 0..7 && col in 0..7) {
-                val topLeft = Offset(col * sqW, row * sqH)
-                drawRect(color = ChessPalette.SelectHaloFill, topLeft = topLeft, size = Size(sqW, sqH))
-                drawRect(
-                    color = ChessPalette.SelectHaloStroke,
-                    topLeft = topLeft + Offset(1.5f, 1.5f),
-                    size = Size((sqW - 3f).coerceAtLeast(1f), (sqH - 3f).coerceAtLeast(1f)),
-                    style = Stroke(width = (sqW * 0.075f).coerceAtLeast(1.8f))
-                )
-            }
-        }
+                // ۴. نشانگر حرکات مجاز (نقطه مرکزی برای خانه خالی / حلقه و گوشه بولد برای زدن)
+                legalTargets.forEach { targetSq ->
+                    val row = ranksOrder.indexOf(ChessSquare.rank(targetSq))
+                    val col = filesOrder.indexOf(ChessSquare.file(targetSq))
+                    if (row in 0..7 && col in 0..7) {
+                        val topLeft = Offset(col * sqW, row * sqH)
+                        val center = Offset(topLeft.x + sqW / 2f, topLeft.y + sqH / 2f)
+                        val isCapture = state.board.pieceAt(targetSq) != null ||
+                            (targetSq == state.board.enPassantSquare && selectedIsPawn)
 
-        // ۳. هشدار قرمز ضربان‌دار زیر شاه کیش‌شده
-        if (inCheckKingSq != ChessSquare.NONE && checkPulseAlpha > 0f) {
-            val row = ranksOrder.indexOf(ChessSquare.rank(inCheckKingSq))
-            val col = filesOrder.indexOf(ChessSquare.file(inCheckKingSq))
-            if (row in 0..7 && col in 0..7) {
-                val topLeft = Offset(col * sqW, row * sqH)
-                val center = Offset(topLeft.x + sqW / 2f, topLeft.y + sqH / 2f)
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            ChessPalette.CrimsonCheck.copy(alpha = checkPulseAlpha),
-                            ChessPalette.CrimsonCheckDeep.copy(alpha = checkPulseAlpha * 0.62f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = sqW * 0.72f
-                    ),
-                    topLeft = topLeft,
-                    size = Size(sqW, sqH)
-                )
-                drawRect(
-                    color = ChessPalette.CrimsonCheck.copy(alpha = (checkPulseAlpha + 0.12f).coerceAtMost(1f)),
-                    topLeft = topLeft + Offset(1f, 1f),
-                    size = Size((sqW - 2f).coerceAtLeast(1f), (sqH - 2f).coerceAtLeast(1f)),
-                    style = Stroke(width = (sqW * 0.06f).coerceAtLeast(1.5f))
-                )
-            }
-        }
-
-        // ۴. نشانگر حرکات مجاز (نقطه مرکزی برای خانه خالی / حلقه و گوشه بولد برای زدن)
-        val selectedIsPawn = selectedSquare?.let { state.board.pieceAt(it)?.type } == ChessPieceType.PAWN
-        legalTargets.forEach { targetSq ->
-            val row = ranksOrder.indexOf(ChessSquare.rank(targetSq))
-            val col = filesOrder.indexOf(ChessSquare.file(targetSq))
-            if (row in 0..7 && col in 0..7) {
-                val topLeft = Offset(col * sqW, row * sqH)
-                val center = Offset(topLeft.x + sqW / 2f, topLeft.y + sqH / 2f)
-                val isCapture = state.board.pieceAt(targetSq) != null ||
-                    (targetSq == state.board.enPassantSquare && selectedIsPawn)
-
-                if (isCapture) {
-                    drawCircle(
-                        color = ChessPalette.CaptureRing,
-                        radius = sqW * 0.43f,
-                        center = center,
-                        style = Stroke(width = (sqW * 0.095f).coerceAtLeast(2f))
-                    )
-                    drawCircle(
-                        color = ChessPalette.CaptureRingBright.copy(alpha = 0.8f),
-                        radius = sqW * 0.46f,
-                        center = center,
-                        style = Stroke(width = (sqW * 0.025f).coerceAtLeast(0.8f))
-                    )
-                    // گوشه‌های کوچک تاکتیکی برای خوانایی فوری روی موبایل کوچک
-                    val cornerLen = sqW * 0.18f
-                    val inset = sqW * 0.05f
-                    val cs = (sqW * 0.045f).coerceAtLeast(1.1f)
-                    listOf(
-                        Offset(topLeft.x + inset, topLeft.y + inset) to Pair(Offset(cornerLen, 0f), Offset(0f, cornerLen)),
-                        Offset(topLeft.x + sqW - inset, topLeft.y + inset) to Pair(Offset(-cornerLen, 0f), Offset(0f, cornerLen)),
-                        Offset(topLeft.x + inset, topLeft.y + sqH - inset) to Pair(Offset(cornerLen, 0f), Offset(0f, -cornerLen)),
-                        Offset(topLeft.x + sqW - inset, topLeft.y + sqH - inset) to Pair(Offset(-cornerLen, 0f), Offset(0f, -cornerLen))
-                    ).forEach { (origin, dirs) ->
-                        drawLine(ChessPalette.CaptureRingBright, origin, origin + dirs.first, cs, StrokeCap.Round)
-                        drawLine(ChessPalette.CaptureRingBright, origin, origin + dirs.second, cs, StrokeCap.Round)
+                        if (isCapture) {
+                            drawCircle(
+                                color = ChessPalette.CaptureRing,
+                                radius = sqW * 0.43f,
+                                center = center,
+                                style = Stroke(width = (sqW * 0.095f).coerceAtLeast(2f))
+                            )
+                            drawCircle(
+                                color = ChessPalette.CaptureRingBright.copy(alpha = 0.8f),
+                                radius = sqW * 0.46f,
+                                center = center,
+                                style = Stroke(width = (sqW * 0.025f).coerceAtLeast(0.8f))
+                            )
+                            // گوشه‌های کوچک تاکتیکی برای خوانایی فوری روی موبایل کوچک
+                            val cornerLen = sqW * 0.18f
+                            val inset = sqW * 0.05f
+                            val cs = (sqW * 0.045f).coerceAtLeast(1.1f)
+                            listOf(
+                                Offset(topLeft.x + inset, topLeft.y + inset) to Pair(Offset(cornerLen, 0f), Offset(0f, cornerLen)),
+                                Offset(topLeft.x + sqW - inset, topLeft.y + inset) to Pair(Offset(-cornerLen, 0f), Offset(0f, cornerLen)),
+                                Offset(topLeft.x + inset, topLeft.y + sqH - inset) to Pair(Offset(cornerLen, 0f), Offset(0f, -cornerLen)),
+                                Offset(topLeft.x + sqW - inset, topLeft.y + sqH - inset) to Pair(Offset(-cornerLen, 0f), Offset(0f, -cornerLen))
+                            ).forEach { (origin, dirs) ->
+                                drawLine(ChessPalette.CaptureRingBright, origin, origin + dirs.first, cs, StrokeCap.Round)
+                                drawLine(ChessPalette.CaptureRingBright, origin, origin + dirs.second, cs, StrokeCap.Round)
+                            }
+                        } else {
+                            drawCircle(color = ChessPalette.LegalDotOuter, radius = sqW * 0.165f, center = center)
+                            drawCircle(color = ChessPalette.LegalDotInner, radius = sqW * 0.105f, center = center)
+                        }
                     }
-                } else {
-                    drawCircle(color = ChessPalette.LegalDotOuter, radius = sqW * 0.165f, center = center)
-                    drawCircle(color = ChessPalette.LegalDotInner, radius = sqW * 0.105f, center = center)
                 }
             }
         }
-    }
+    )
 }
 
 /**

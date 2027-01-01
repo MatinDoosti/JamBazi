@@ -124,6 +124,10 @@ data class SessionScreenUiState(
     val showTakhtehGachiSettingsSheet: Boolean = false,
     val showKahrobaSettingsSheet: Boolean = false,
     val showTajerShahrSettingsSheet: Boolean = false,
+    val showBattleshipSettingsSheet: Boolean = false,
+    val showChessSettingsSheet: Boolean = false,
+    val showFootballSettingsSheet: Boolean = false,
+    val showSnakesAndLaddersSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
@@ -818,7 +822,11 @@ class SessionViewModel(
                 showDastehJoorSettingsSheet = selectedGameId == com.example.game.dastehjoor.DastehJoorConstants.GAME_ID,
                 showTakhtehGachiSettingsSheet = selectedGameId == com.example.game.takhtehgachi.TakhtehGachiConstants.GAME_ID,
                 showKahrobaSettingsSheet = selectedGameId == com.example.game.kahroba.KahrobaConstants.GAME_ID,
-                showTajerShahrSettingsSheet = selectedGameId == com.example.game.tajershahr.TajerShahrConstants.GAME_ID
+                showTajerShahrSettingsSheet = selectedGameId == com.example.game.tajershahr.TajerShahrConstants.GAME_ID,
+                showBattleshipSettingsSheet = selectedGameId == com.example.game.battleship.BattleshipConstants.GAME_ID,
+                showChessSettingsSheet = selectedGameId == com.example.game.chess.ChessConstants.GAME_ID,
+                showFootballSettingsSheet = selectedGameId == com.example.game.football.FootballConstants.GAME_ID,
+                showSnakesAndLaddersSettingsSheet = selectedGameId == com.example.game.snakesandladders.SnakesAndLaddersConstants.GAME_ID
             )
         }
     }
@@ -841,7 +849,11 @@ class SessionViewModel(
                 showDastehJoorSettingsSheet = false,
                 showTakhtehGachiSettingsSheet = false,
                 showKahrobaSettingsSheet = false,
-                showTajerShahrSettingsSheet = false
+                showTajerShahrSettingsSheet = false,
+                showBattleshipSettingsSheet = false,
+                showChessSettingsSheet = false,
+                showFootballSettingsSheet = false,
+                showSnakesAndLaddersSettingsSheet = false
             )
         }
     }
@@ -877,6 +889,10 @@ class SessionViewModel(
                 showTakhtehGachiSettingsSheet = false,
                 showKahrobaSettingsSheet = false,
                 showTajerShahrSettingsSheet = false,
+                showBattleshipSettingsSheet = false,
+                showChessSettingsSheet = false,
+                showFootballSettingsSheet = false,
+                showSnakesAndLaddersSettingsSheet = false,
                             localErrorFa = null,
                             statusMessageFa = "تنظیمات «دسته‌جور» در اتاق ثبت شد."
                         )
@@ -1661,6 +1677,130 @@ class SessionViewModel(
             } else {
                 _uiState.update {
                     it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات مونوپولی.")
+                }
+            }
+        }
+    }
+
+    fun saveBattleshipConfig(config: com.example.game.battleship.BattleshipRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.battleship.BattleshipConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.battleship.BattleshipConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showBattleshipSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «نبرد دریایی» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات نبرد دریایی.")
+                }
+            }
+        }
+    }
+
+    fun saveChessConfig(config: com.example.game.chess.ChessRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.chess.ChessConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.chess.ChessConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showChessSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «شطرنج» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات شطرنج.")
+                }
+            }
+        }
+    }
+
+    fun saveFootballConfig(config: com.example.game.football.FootballRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.football.FootballConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.football.FootballConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showFootballSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «فوتبال انگشتی» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات فوتبال انگشتی.")
+                }
+            }
+        }
+    }
+
+    fun saveSnakesAndLaddersConfig(config: com.example.game.snakesandladders.SnakesAndLaddersRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.snakesandladders.SnakesAndLaddersConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.snakesandladders.SnakesAndLaddersConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showSnakesAndLaddersSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «مار و پله» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات مار و پله.")
                 }
             }
         }

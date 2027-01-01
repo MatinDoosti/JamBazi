@@ -101,6 +101,10 @@ import com.example.game.chess.ChessSquare
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.screenRecoil
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.ConfettiCannonOverlay
@@ -147,14 +151,15 @@ fun ChessGameplayScreen(
     modifier: Modifier = Modifier
 ) {
     var palette by remember(initialPalette) { mutableStateOf(initialPalette) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
-    var showResignDialog by remember { mutableStateOf(false) }
-    var selectedSquare by remember { mutableStateOf<Int?>(null) }
-    var pendingPromotion by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    var lastBurstSeq by remember { mutableIntStateOf(0) }
-    var lastBurstSquare by remember { mutableIntStateOf(ChessSquare.NONE) }
-    var ceremonialEvent by remember { mutableStateOf<ChessCeremonialEvent?>(null) }
-    var ceremonialSeq by remember { mutableIntStateOf(0) }
+    var showSettingsSheet by remember(state.matchId) { mutableStateOf(false) }
+    var showResignDialog by remember(state.matchId) { mutableStateOf(false) }
+    var selectedSquare by remember(state.matchId) { mutableStateOf<Int?>(null) }
+    var pendingPromotion by remember(state.matchId) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var lastBurstSeq by remember(state.matchId) { mutableIntStateOf(0) }
+    var lastBurstSquare by remember(state.matchId) { mutableIntStateOf(ChessSquare.NONE) }
+    var ceremonialEvent by remember(state.matchId) { mutableStateOf<ChessCeremonialEvent?>(null) }
+    var ceremonialSeq by remember(state.matchId) { mutableIntStateOf(0) }
+    var isEmoteStripOpen by remember(state.matchId) { mutableStateOf(false) }
 
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animationSpeed = LocalGameAnimationSpeed.current
@@ -348,6 +353,12 @@ fun ChessGameplayScreen(
         victoryGlow = isCheckmateWin,
         modifier = modifier
             .fillMaxSize()
+            .screenRecoil(
+                triggerKey = if (ceremonialEvent == ChessCeremonialEvent.CHECK || ceremonialEvent == ChessCeremonialEvent.CHECKMATE) ceremonialSeq else null,
+                amplitudePx = 8f,
+                vignetteColor = if (ceremonialEvent == ChessCeremonialEvent.CHECKMATE) Color(0xFFF5C453) else Color(0xFFDC2626),
+                vignetteMaxAlpha = 0.24f
+            )
             .testTag("chess_gameplay_screen")
     ) {
         BoxWithConstraints(
@@ -641,11 +652,43 @@ fun ChessGameplayScreen(
             )
 
             // جشن کیش و مات
+            ShockwaveRippleOverlay(
+                triggerKey = if (ceremonialEvent == ChessCeremonialEvent.CHECK || ceremonialEvent == ChessCeremonialEvent.CHECKMATE) ceremonialSeq else null,
+                ringColor = if (ceremonialEvent == ChessCeremonialEvent.CHECKMATE) Color(0xFFF5C453) else Color(0xFFEF4444),
+                ringCount = if (ceremonialEvent == ChessCeremonialEvent.CHECKMATE) 3 else 2,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(15.2f)
+            )
             ConfettiCannonOverlay(
                 active = isCheckmateWin && animationsEnabled && !GamePacingConfig.instantForTests,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(16f)
+            )
+
+            // دکمه و نمایشگر کل‌کل سریع روی میز
+            if (state.phase != ChessPhase.MATCH_FINISHED) {
+                TabletopEmoteTriggerButton(
+                    isOpen = isEmoteStripOpen,
+                    onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 10.dp, bottom = 10.dp)
+                        .zIndex(13f)
+                )
+            }
+            TabletopEmoteOverlayLayer(
+                localPlayerId = localPlayerId ?: state.whitePlayerId,
+                seatOrder = listOf(state.whitePlayerId, state.blackPlayerId),
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                peripheralSeatLayout = false,
+                topClearance = 64.dp,
+                bottomStripClearance = 68.dp,
+                bottomBubbleClearance = 74.dp,
+                compactViewport = true
             )
 
             // ───────────────────────────────────────────────────────────────

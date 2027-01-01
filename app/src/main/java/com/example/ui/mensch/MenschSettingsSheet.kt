@@ -152,35 +152,24 @@ fun MenschSettingsSheet(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
+                            val isClassic = config.threeRollsWhenEmpty &&
+                                config.tripleSixForfeitsTurn &&
+                                !config.safeStartSquares &&
+                                !config.fastStartOnePawnOut &&
+                                !config.bonusRollOnCapture
+                            val isFastParty = config.threeRollsWhenEmpty &&
+                                config.tripleSixForfeitsTurn &&
+                                config.safeStartSquares &&
+                                config.fastStartOnePawnOut &&
+                                config.bonusRollOnCapture
+                            val isProStrict = config.tripleSixForfeitsTurn &&
+                                !config.safeStartSquares &&
+                                !config.bonusRollOnCapture &&
+                                !config.fastStartOnePawnOut
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                val isClassic = config.threeRollsWhenEmpty &&
-                                    config.tripleSixForfeitsTurn &&
-                                    !config.safeStartSquares &&
-                                    !config.fastStartOnePawnOut &&
-                                    !config.bonusRollOnCapture
-                                val isFastParty = config.threeRollsWhenEmpty &&
-                                    config.tripleSixForfeitsTurn &&
-                                    config.safeStartSquares &&
-                                    config.fastStartOnePawnOut &&
-                                    config.bonusRollOnCapture
-                                FilterChip(
-                                    selected = isClassic,
-                                    onClick = {
-                                        config = MenschConfig.CLASSIC_IRANIAN.copy(
-                                            turnTimerSeconds = config.turnTimerSeconds
-                                        )
-                                    },
-                                    leadingIcon = if (isClassic) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    } else null,
-                                    label = { Text("منچ کلاسیک ایرانی") },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("mensch_preset_classic")
-                                )
                                 FilterChip(
                                     selected = isFastParty,
                                     onClick = {
@@ -191,12 +180,56 @@ fun MenschSettingsSheet(
                                     leadingIcon = if (isFastParty) {
                                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                     } else null,
-                                    label = { Text("منچ سریع دورهمی") },
+                                    label = { Text("سریع") },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("mensch_preset_fast")
                                 )
+                                FilterChip(
+                                    selected = isClassic,
+                                    onClick = {
+                                        config = MenschConfig.CLASSIC_IRANIAN.copy(
+                                            turnTimerSeconds = config.turnTimerSeconds
+                                        )
+                                    },
+                                    leadingIcon = if (isClassic) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    label = { Text("کلاسیک") },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("mensch_preset_classic")
+                                )
+                                FilterChip(
+                                    selected = isProStrict,
+                                    onClick = {
+                                        config = MenschConfig.CLASSIC_IRANIAN.copy(
+                                            tripleSixForfeitsTurn = true,
+                                            safeStartSquares = false,
+                                            bonusRollOnCapture = false,
+                                            fastStartOnePawnOut = false,
+                                            turnTimerSeconds = config.turnTimerSeconds
+                                        )
+                                    },
+                                    leadingIcon = if (isProStrict) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    label = { Text("حرفه‌ای") },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("mensch_preset_pro")
+                                )
                             }
+                            Text(
+                                text = when {
+                                    isFastParty -> "یک مهره آماده در شروع، خانه شروع امن و جایزه تاس پس از زدن حریف"
+                                    isClassic -> "قوانین اصیل منچ ایرانی با سه‌تاس در خانه و سوختن با سه شش پیاپی"
+                                    isProStrict -> "رقابت سخت بدون خانه امن و بدون جایزه پس از زدن حریف"
+                                    else -> "ترکیب دلخواه قوانین منچ فعال است"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -120,6 +120,8 @@ import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RadialBurstEffectOverlay
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.screenRecoil
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
@@ -233,11 +235,13 @@ fun DotsAndBoxesGameplayScreen(
     var ceremonyBanner by remember { mutableStateOf<Pair<Int, String>?>(null) }
     LaunchedEffect(boxComboKey, animationsEnabled, animSpeed) {
         if (boxComboKey != null) {
+            val count = dbState.lastCompletedBoxes.size
+            val isChain = count >= 2
             haptics.accentPulse()
-            GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+            GameSfxSynthesizer.play(
+                if (isChain) GameSfxCue.STREAK_UP else GameSfxCue.COIN_GAIN
+            )
             if (animationsEnabled && !GamePacingConfig.instantForTests) {
-                val count = dbState.lastCompletedBoxes.size
-                val isChain = count >= 2
                 val label = when {
                     count >= 3 -> "زنجیره ${dbBidiIsolate("${PersianDigits.format(count)}×")}!"
                     count == 2 -> "زنجیره ${dbBidiIsolate("۲×")}!"
@@ -528,6 +532,11 @@ fun DotsAndBoxesGameplayScreen(
                 }
             }
 
+            ShockwaveRippleOverlay(
+                triggerKey = boxComboKey,
+                ringColor = currentTurnColor,
+                ringCount = if (dbState.lastCompletedBoxes.size >= 2) 3 else 2
+            )
             RadialBurstEffectOverlay(
                 triggerKey = boxComboKey,
                 colors = listOf(currentTurnColor, DotsAndBoxesTablePalette.BrassBright, DotsAndBoxesTablePalette.EmeraldAccent)
@@ -1163,10 +1172,16 @@ private fun DotsAndBoxesInteractiveBoard(
                 )
 
                 // لایه پویا: خانه‌های تصاحب‌شده با الگوی کوررنگی، خطوط لعاب‌دار، و پین‌های برنجی گنبدی سه‌بعدی
-                Canvas(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("db_board_canvas")
+                        .screenRecoil(
+                            triggerKey = if (dbState.lastCompletedBoxes.size >= 2) dbState.turnSequenceNumber else null,
+                            amplitudePx = 7f,
+                            vignetteColor = DotsAndBoxesTablePalette.BrassBright,
+                            vignetteMaxAlpha = 0.16f
+                        )
                         .pointerInput(dbState, isLocalTurn, stepPx, edgePaddingPx) {
                             detectTapGestures { tap ->
                                 if (!isLocalTurn) return@detectTapGestures
@@ -1181,147 +1196,150 @@ private fun DotsAndBoxesInteractiveBoard(
                                 }
                             }
                         }
-                ) {
-                    val canvasSide = minOf(size.width, size.height)
-                    val pad = edgePaddingPx.coerceAtMost(canvasSide * 0.14f)
-                    val step = ((canvasSide - 2f * pad) / (dotsCols - 1).coerceAtLeast(1)).coerceAtLeast(1f)
-                    val lineStroke = (step * 0.14f).coerceIn(6f, 14f)
-                    val unclaimedStroke = (lineStroke * 0.44f).coerceIn(2.6f, 5.5f)
-                    val dotRadius = (step * 0.145f).coerceIn(5.8f, 12.5f)
-                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(step * 0.11f, step * 0.11f), 0f)
+                        .drawWithCache {
+                            val canvasSide = minOf(size.width, size.height)
+                            val pad = edgePaddingPx.coerceAtMost(canvasSide * 0.14f)
+                            val step = ((canvasSide - 2f * pad) / (dotsCols - 1).coerceAtLeast(1)).coerceAtLeast(1f)
+                            val lineStroke = (step * 0.14f).coerceIn(6f, 14f)
+                            val unclaimedStroke = (lineStroke * 0.44f).coerceIn(2.6f, 5.5f)
+                            val dotRadius = (step * 0.145f).coerceIn(5.8f, 12.5f)
+                            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(step * 0.11f, step * 0.11f), 0f)
 
-                    // ۱) خانه‌های تکمیل‌شده با رنگ بازیکن، الگوی هندسی کوررنگی و کادر داخلی برجسته
-                    for (r in 0 until dbState.config.boxRows) {
-                        for (c in 0 until dbState.config.boxCols) {
-                            val owner = dbState.boxOwners[r][c] ?: continue
-                            val playerIndex = dbState.turnOrder.indexOf(owner).takeIf { it >= 0 } ?: 0
-                            val color = DotsAndBoxesPlayerPalette[playerIndex % DotsAndBoxesPlayerPalette.size]
-                            val inset = lineStroke * 0.56f
-                            val isNewlyClaimed = dbState.lastCompletedBoxes.any { it.row == r && it.col == c }
-                            val fillLeft = pad + c * step + inset
-                            val fillTop = pad + r * step + inset
-                            val fillSize = (step - 2f * inset).coerceAtLeast(4f)
-                            drawRoundRect(
-                                color = color.copy(
-                                    alpha = if (isDark) {
-                                        if (isNewlyClaimed) 0.42f else 0.28f
-                                    } else {
-                                        if (isNewlyClaimed) 0.30f else 0.20f
+                            onDrawBehind {
+                                // ۱) خانه‌های تکمیل‌شده با رنگ بازیکن، الگوی هندسی کوررنگی و کادر داخلی برجسته
+                                for (r in 0 until dbState.config.boxRows) {
+                                    for (c in 0 until dbState.config.boxCols) {
+                                        val owner = dbState.boxOwners[r][c] ?: continue
+                                        val playerIndex = dbState.turnOrder.indexOf(owner).takeIf { it >= 0 } ?: 0
+                                        val color = DotsAndBoxesPlayerPalette[playerIndex % DotsAndBoxesPlayerPalette.size]
+                                        val inset = lineStroke * 0.56f
+                                        val isNewlyClaimed = dbState.lastCompletedBoxes.any { it.row == r && it.col == c }
+                                        val fillLeft = pad + c * step + inset
+                                        val fillTop = pad + r * step + inset
+                                        val fillSize = (step - 2f * inset).coerceAtLeast(4f)
+                                        drawRoundRect(
+                                            color = color.copy(
+                                                alpha = if (isDark) {
+                                                    if (isNewlyClaimed) 0.42f else 0.28f
+                                                } else {
+                                                    if (isNewlyClaimed) 0.30f else 0.20f
+                                                }
+                                            ),
+                                            topLeft = Offset(fillLeft, fillTop),
+                                            size = Size(fillSize, fillSize),
+                                            cornerRadius = CornerRadius(step * 0.16f, step * 0.16f)
+                                        )
+                                        drawCapturedBoxPattern(
+                                            playerIndex = playerIndex,
+                                            left = fillLeft,
+                                            top = fillTop,
+                                            boxSize = fillSize,
+                                            patternColor = color.copy(alpha = if (isDark) 0.28f else 0.22f)
+                                        )
+                                        drawRoundRect(
+                                            color = if (isNewlyClaimed) {
+                                                DotsAndBoxesTablePalette.BrassBright.copy(alpha = 0.90f)
+                                            } else {
+                                                color.copy(alpha = 0.48f)
+                                            },
+                                            topLeft = Offset(fillLeft, fillTop),
+                                            size = Size(fillSize, fillSize),
+                                            cornerRadius = CornerRadius(step * 0.16f, step * 0.16f),
+                                            style = Stroke(width = if (isNewlyClaimed) 2.2f else 1.2f)
+                                        )
                                     }
-                                ),
-                                topLeft = Offset(fillLeft, fillTop),
-                                size = Size(fillSize, fillSize),
-                                cornerRadius = CornerRadius(step * 0.16f, step * 0.16f)
-                            )
-                            drawCapturedBoxPattern(
-                                playerIndex = playerIndex,
-                                left = fillLeft,
-                                top = fillTop,
-                                boxSize = fillSize,
-                                patternColor = color.copy(alpha = if (isDark) 0.28f else 0.22f)
-                            )
-                            drawRoundRect(
-                                color = if (isNewlyClaimed) {
-                                    DotsAndBoxesTablePalette.BrassBright.copy(alpha = 0.90f)
-                                } else {
-                                    color.copy(alpha = 0.48f)
-                                },
-                                topLeft = Offset(fillLeft, fillTop),
-                                size = Size(fillSize, fillSize),
-                                cornerRadius = CornerRadius(step * 0.16f, step * 0.16f),
-                                style = Stroke(width = if (isNewlyClaimed) 2.2f else 1.2f)
-                            )
-                        }
-                    }
+                                }
 
-                    // ۲) خطوط افقی (راهنمای خط‌چین یا نوار لعابی برآمده)
-                    for (r in 0 until dotsRows) {
-                        for (c in 0 until dotsCols - 1) {
-                            val start = Offset(pad + c * step, pad + r * step)
-                            val end = Offset(pad + (c + 1) * step, pad + r * step)
-                            val owner = dbState.horizontalEdges[r][c]
-                            if (owner == null) {
-                                drawLine(
-                                    color = unclaimedEdgeColor,
-                                    start = start,
-                                    end = end,
-                                    strokeWidth = unclaimedStroke,
-                                    cap = StrokeCap.Round,
-                                    pathEffect = dashEffect
-                                )
-                            } else {
-                                val edgeColor = playerAccentColor(dbState.turnOrder, owner)
-                                val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.HORIZONTAL, r, c)
-                                val drawProg = if (isLast) lastEdgeAnim.value else 1f
-                                val animatedEnd = Offset(
-                                    x = start.x + (end.x - start.x) * drawProg,
-                                    y = start.y + (end.y - start.y) * drawProg
-                                )
-                                drawBeveledEdgeBar(
-                                    start = start,
-                                    end = animatedEnd,
-                                    edgeColor = edgeColor,
-                                    strokeWidth = lineStroke,
-                                    isLastEdge = isLast,
-                                    lastEdgePulseAlpha = lastEdgePulseState.value
-                                )
+                                // ۲) خطوط افقی (راهنمای خط‌چین یا نوار لعابی برآمده)
+                                for (r in 0 until dotsRows) {
+                                    for (c in 0 until dotsCols - 1) {
+                                        val start = Offset(pad + c * step, pad + r * step)
+                                        val end = Offset(pad + (c + 1) * step, pad + r * step)
+                                        val owner = dbState.horizontalEdges[r][c]
+                                        if (owner == null) {
+                                            drawLine(
+                                                color = unclaimedEdgeColor,
+                                                start = start,
+                                                end = end,
+                                                strokeWidth = unclaimedStroke,
+                                                cap = StrokeCap.Round,
+                                                pathEffect = dashEffect
+                                            )
+                                        } else {
+                                            val edgeColor = playerAccentColor(dbState.turnOrder, owner)
+                                            val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.HORIZONTAL, r, c)
+                                            val drawProg = if (isLast) lastEdgeAnim.value else 1f
+                                            val animatedEnd = Offset(
+                                                x = start.x + (end.x - start.x) * drawProg,
+                                                y = start.y + (end.y - start.y) * drawProg
+                                            )
+                                            drawBeveledEdgeBar(
+                                                start = start,
+                                                end = animatedEnd,
+                                                edgeColor = edgeColor,
+                                                strokeWidth = lineStroke,
+                                                isLastEdge = isLast,
+                                                lastEdgePulseAlpha = lastEdgePulseState.value
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // ۳) خطوط عمودی (راهنمای خط‌چین یا نوار لعابی برآمده)
+                                for (r in 0 until dotsRows - 1) {
+                                    for (c in 0 until dotsCols) {
+                                        val start = Offset(pad + c * step, pad + r * step)
+                                        val end = Offset(pad + c * step, pad + (r + 1) * step)
+                                        val owner = dbState.verticalEdges[r][c]
+                                        if (owner == null) {
+                                            drawLine(
+                                                color = unclaimedEdgeColor,
+                                                start = start,
+                                                end = end,
+                                                strokeWidth = unclaimedStroke,
+                                                cap = StrokeCap.Round,
+                                                pathEffect = dashEffect
+                                            )
+                                        } else {
+                                            val edgeColor = playerAccentColor(dbState.turnOrder, owner)
+                                            val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.VERTICAL, r, c)
+                                            val drawProg = if (isLast) lastEdgeAnim.value else 1f
+                                            val animatedEnd = Offset(
+                                                x = start.x + (end.x - start.x) * drawProg,
+                                                y = start.y + (end.y - start.y) * drawProg
+                                            )
+                                            drawBeveledEdgeBar(
+                                                start = start,
+                                                end = animatedEnd,
+                                                edgeColor = edgeColor,
+                                                strokeWidth = lineStroke,
+                                                isLastEdge = isLast,
+                                                lastEdgePulseAlpha = lastEdgePulseState.value
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // ۴) پین‌های برنجی گنبدی سه‌بعدی در تمام رئوس شبکه
+                                val lastEdge = dbState.lastClaimedEdge
+                                for (r in 0 until dotsRows) {
+                                    for (c in 0 until dotsCols) {
+                                        val center = Offset(pad + c * step, pad + r * step)
+                                        val isActivePeg = lastEdge != null && (
+                                            (lastEdge.orientation == EdgeOrientation.HORIZONTAL && r == lastEdge.row && (c == lastEdge.col || c == lastEdge.col + 1)) ||
+                                                (lastEdge.orientation == EdgeOrientation.VERTICAL && c == lastEdge.col && (r == lastEdge.row || r == lastEdge.row + 1))
+                                            )
+                                        drawBrassDomedPeg(
+                                            center = center,
+                                            radius = dotRadius,
+                                            isActivePeg = isActivePeg,
+                                            activeColor = lastEdgeColor
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    // ۳) خطوط عمودی (راهنمای خط‌چین یا نوار لعابی برآمده)
-                    for (r in 0 until dotsRows - 1) {
-                        for (c in 0 until dotsCols) {
-                            val start = Offset(pad + c * step, pad + r * step)
-                            val end = Offset(pad + c * step, pad + (r + 1) * step)
-                            val owner = dbState.verticalEdges[r][c]
-                            if (owner == null) {
-                                drawLine(
-                                    color = unclaimedEdgeColor,
-                                    start = start,
-                                    end = end,
-                                    strokeWidth = unclaimedStroke,
-                                    cap = StrokeCap.Round,
-                                    pathEffect = dashEffect
-                                )
-                            } else {
-                                val edgeColor = playerAccentColor(dbState.turnOrder, owner)
-                                val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.VERTICAL, r, c)
-                                val drawProg = if (isLast) lastEdgeAnim.value else 1f
-                                val animatedEnd = Offset(
-                                    x = start.x + (end.x - start.x) * drawProg,
-                                    y = start.y + (end.y - start.y) * drawProg
-                                )
-                                drawBeveledEdgeBar(
-                                    start = start,
-                                    end = animatedEnd,
-                                    edgeColor = edgeColor,
-                                    strokeWidth = lineStroke,
-                                    isLastEdge = isLast,
-                                    lastEdgePulseAlpha = lastEdgePulseState.value
-                                )
-                            }
-                        }
-                    }
-
-                    // ۴) پین‌های برنجی گنبدی سه‌بعدی در تمام رئوس شبکه
-                    val lastEdge = dbState.lastClaimedEdge
-                    for (r in 0 until dotsRows) {
-                        for (c in 0 until dotsCols) {
-                            val center = Offset(pad + c * step, pad + r * step)
-                            val isActivePeg = lastEdge != null && (
-                                (lastEdge.orientation == EdgeOrientation.HORIZONTAL && r == lastEdge.row && (c == lastEdge.col || c == lastEdge.col + 1)) ||
-                                    (lastEdge.orientation == EdgeOrientation.VERTICAL && c == lastEdge.col && (r == lastEdge.row || r == lastEdge.row + 1))
-                                )
-                            drawBrassDomedPeg(
-                                center = center,
-                                radius = dotRadius,
-                                isActivePeg = isActivePeg,
-                                activeColor = lastEdgeColor
-                            )
-                        }
-                    }
-                }
+                )
 
                 // نمایش نام کامل بازیکن مالک در مرکز هر خانه تکمیل‌شده (سازگار با assertهای قبلی)
                 for (r in 0 until dbState.config.boxRows) {
@@ -1896,12 +1914,14 @@ private fun DotsAndBoxesStandingCard(
     val color = playerAccentColor(dbState.turnOrder, standing.playerId)
     val isWinner = standing.rank == 1
     val isYou = standing.playerId == localPlayerId
-    val medal = when (standing.rank) {
-        1 -> "🥇"
-        2 -> "🥈"
-        3 -> "🥉"
-        else -> dbBidiIsolate(PersianDigits.format(standing.rank))
+    val isTopThree = standing.rank in 1..3
+    val medalTint = when (standing.rank) {
+        1 -> Color(0xFFFCD34D)
+        2 -> Color(0xFFE2E8F0)
+        3 -> Color(0xFFD97706)
+        else -> Color.White
     }
+    val rankText = dbBidiIsolate(PersianDigits.format(standing.rank))
 
     Surface(
         modifier = modifier.testTag("db_standing_${standing.playerId.value}"),
@@ -1941,12 +1961,21 @@ private fun DotsAndBoxesStandingCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = medal,
-                    fontSize = if (compact) 13.sp else 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+                if (isTopThree) {
+                    Icon(
+                        imageVector = Icons.Filled.EmojiEvents,
+                        contentDescription = "رتبه $rankText",
+                        tint = medalTint,
+                        modifier = Modifier.size(if (compact) 16.dp else 20.dp)
+                    )
+                } else {
+                    Text(
+                        text = rankText,
+                        fontSize = if (compact) 13.sp else 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(

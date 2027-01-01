@@ -522,11 +522,10 @@ fun GameDetailScreen(
                 )
             }
             DotsAndBoxesConstants.GAME_ID -> if (onStartSoloDotsAndBoxes != null) {
-                SoloCardGameSetupDialog(
-                    gameId = DotsAndBoxesConstants.GAME_ID,
-                    onStartSoloDotsAndBoxes = { botCount, config ->
+                com.example.ui.dotsandboxes.SoloDotsAndBoxesSetupDialog(
+                    onStart = { totalPlayers, _, config ->
                         showSoloDialog = false
-                        onStartSoloDotsAndBoxes(botCount, config)
+                        onStartSoloDotsAndBoxes((totalPlayers - 1).coerceAtLeast(1), config)
                     },
                     onDismiss = { showSoloDialog = false }
                 )

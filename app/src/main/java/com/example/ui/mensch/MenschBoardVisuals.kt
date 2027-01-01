@@ -1,6 +1,5 @@
 package com.example.ui.mensch
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -815,74 +814,84 @@ internal fun RealisticTabletopDieFace(
     value: Int,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val depth = h * 0.11f
-        val faceSize = Size(w - 2f, h - depth - 2f)
-        val corner = CornerRadius(w * 0.22f, w * 0.22f)
-
-        drawRoundRect(
-            color = Color(0x45000000),
-            topLeft = Offset(2f, depth + 2f),
-            size = faceSize,
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFCBBBA0), Color(0xFF9E8A6A)),
-                startY = faceSize.height * 0.6f,
-                endY = h
-            ),
-            topLeft = Offset(1f, depth),
-            size = faceSize,
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFFFFFFFF), Color(0xFFF8F2E4), Color(0xFFEAE0CA)),
-                start = Offset.Zero,
-                end = Offset(faceSize.width, faceSize.height)
-            ),
-            topLeft = Offset(1f, 1f),
-            size = faceSize,
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            color = Color(0xFFCCB074),
-            topLeft = Offset(1f, 1f),
-            size = faceSize,
-            cornerRadius = corner,
-            style = Stroke(width = 1.5f)
-        )
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.72f),
-            topLeft = Offset(3.5f, 3.5f),
-            size = Size(faceSize.width - 5f, faceSize.height - 5f),
-            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f),
-            style = Stroke(width = 1f)
-        )
-
-        val pipColor = if (value == 1) Color(0xFFC62828) else Color(0xFF1A2233)
-        val pipR = if (value == 1) w * 0.138f else w * 0.088f
-        diePipNormalizedOffsets(value).forEach { (px, py) ->
-            val center = Offset(1f + faceSize.width * px, 1f + faceSize.height * py)
-            drawCircle(
-                color = Color.White.copy(alpha = 0.8f),
-                radius = pipR * 1.05f,
-                center = Offset(center.x, center.y + 0.9f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(lerp(pipColor, Color.Black, 0.35f), pipColor),
-                    center = Offset(center.x - pipR * 0.2f, center.y - pipR * 0.25f),
-                    radius = pipR * 1.25f
-                ),
-                radius = pipR,
-                center = center
-            )
-        }
-    }
+    val pipOffsets = remember(value) { diePipNormalizedOffsets(value) }
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val depth = h * 0.11f
+                val faceSize = Size(w - 2f, h - depth - 2f)
+                val corner = CornerRadius(w * 0.22f, w * 0.22f)
+                val sideBrush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFCBBBA0), Color(0xFF9E8A6A)),
+                    startY = faceSize.height * 0.6f,
+                    endY = h
+                )
+                val faceBrush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFF8F2E4), Color(0xFFEAE0CA)),
+                    start = Offset.Zero,
+                    end = Offset(faceSize.width, faceSize.height)
+                )
+                val pipColor = if (value == 1) Color(0xFFC62828) else Color(0xFF1A2233)
+                val pipR = if (value == 1) w * 0.138f else w * 0.088f
+                val pipPairs = pipOffsets.map { (px, py) ->
+                    val c = Offset(1f + faceSize.width * px, 1f + faceSize.height * py)
+                    c to Brush.radialGradient(
+                        colors = listOf(lerp(pipColor, Color.Black, 0.35f), pipColor),
+                        center = Offset(c.x - pipR * 0.2f, c.y - pipR * 0.25f),
+                        radius = pipR * 1.25f
+                    )
+                }
+                onDrawBehind {
+                    drawRoundRect(
+                        color = Color(0x45000000),
+                        topLeft = Offset(2f, depth + 2f),
+                        size = faceSize,
+                        cornerRadius = corner
+                    )
+                    drawRoundRect(
+                        brush = sideBrush,
+                        topLeft = Offset(1f, depth),
+                        size = faceSize,
+                        cornerRadius = corner
+                    )
+                    drawRoundRect(
+                        brush = faceBrush,
+                        topLeft = Offset(1f, 1f),
+                        size = faceSize,
+                        cornerRadius = corner
+                    )
+                    drawRoundRect(
+                        color = Color(0xFFCCB074),
+                        topLeft = Offset(1f, 1f),
+                        size = faceSize,
+                        cornerRadius = corner,
+                        style = Stroke(width = 1.5f)
+                    )
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.72f),
+                        topLeft = Offset(3.5f, 3.5f),
+                        size = Size(faceSize.width - 5f, faceSize.height - 5f),
+                        cornerRadius = CornerRadius(w * 0.18f, w * 0.18f),
+                        style = Stroke(width = 1f)
+                    )
+                    pipPairs.forEach { (center, brush) ->
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.8f),
+                            radius = pipR * 1.05f,
+                            center = Offset(center.x, center.y + 0.9f)
+                        )
+                        drawCircle(
+                            brush = brush,
+                            radius = pipR,
+                            center = center
+                        )
+                    }
+                }
+            }
+    )
 }
 
 internal fun diePipNormalizedOffsets(value: Int): List<Pair<Float, Float>> = when (value.coerceIn(1, 6)) {

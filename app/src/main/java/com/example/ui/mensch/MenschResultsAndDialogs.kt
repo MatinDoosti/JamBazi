@@ -265,12 +265,14 @@ fun MenschResultsScreen(
                             val captures = menschState.capturesByPlayer[standing.playerId] ?: 0
                             val isWinner = standing.rank == 1
                             val isYou = standing.playerId == snapshot.localPlayerId
-                            val medal = when (standing.rank) {
-                                1 -> "🥇"
-                                2 -> "🥈"
-                                3 -> "🥉"
-                                else -> menschBidiIsolate("${PersianDigits.format(standing.rank)}.")
+                            val isTopThree = standing.rank in 1..3
+                            val medalTint = when (standing.rank) {
+                                1 -> Color(0xFFFCD34D)
+                                2 -> Color(0xFFE2E8F0)
+                                3 -> Color(0xFFD97706)
+                                else -> Color.White
                             }
+                            val rankText = menschBidiIsolate("${PersianDigits.format(standing.rank)}.")
 
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -313,17 +315,26 @@ fun MenschResultsScreen(
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = medal,
-                                            style = menschTightTextStyle(
-                                                base = MaterialTheme.typography.labelSmall,
-                                                fontSize = if (isCompactHeight) 10.5.sp else 12.sp,
-                                                lineHeight = if (isCompactHeight) 12.sp else 14.sp
-                                            ),
-                                            fontWeight = FontWeight.Black,
-                                            color = Color.White,
-                                            maxLines = 1
-                                        )
+                                        if (isTopThree) {
+                                            Icon(
+                                                imageVector = Icons.Filled.EmojiEvents,
+                                                contentDescription = "رتبه $rankText",
+                                                tint = medalTint,
+                                                modifier = Modifier.size(if (isCompactHeight) 14.dp else 16.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = rankText,
+                                                style = menschTightTextStyle(
+                                                    base = MaterialTheme.typography.labelSmall,
+                                                    fontSize = if (isCompactHeight) 10.5.sp else 12.sp,
+                                                    lineHeight = if (isCompactHeight) 12.sp else 14.sp
+                                                ),
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                     Column(
                                         modifier = Modifier.weight(1f),

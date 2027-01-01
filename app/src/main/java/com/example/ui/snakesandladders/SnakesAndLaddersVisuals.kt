@@ -3,7 +3,6 @@ package com.example.ui.snakesandladders
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -559,18 +558,24 @@ fun SnakesAndLaddersBoardView(
                 )
 
                 // لایه ۲: مهره‌های سه‌بعدی خراطی‌شده و نشانگرهای سپر/یخ (Dynamic)
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val side = minOf(size.width, size.height)
-                    if (side <= 4f) return@Canvas
-                    val cell = side / SnakesAndLaddersConstants.GRID_DIM.toFloat()
-                    drawTurnedPlayersOnBoard(
-                        players = state.players,
-                        activePlayerId = activePlayerId,
-                        visualOverrides = visualOverrides,
-                        side = side,
-                        cell = cell
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val side = minOf(size.width, size.height)
+                            val cell = side / SnakesAndLaddersConstants.GRID_DIM.toFloat()
+                            onDrawBehind {
+                                if (side <= 4f) return@onDrawBehind
+                                drawTurnedPlayersOnBoard(
+                                    players = state.players,
+                                    activePlayerId = activePlayerId,
+                                    visualOverrides = visualOverrides,
+                                    side = side,
+                                    cell = cell
+                                )
+                            }
+                        }
+                )
 
                 // نشان BiDi تعداد مهره‌های هم‌خانه (`×2` .. `×4`) بالای خوشه
                 crowdedStacks.forEach { (tile, group) ->
@@ -929,7 +934,7 @@ private fun DrawScope.drawSerpentineTiles(
                     SnakesAndLaddersSpecialTile.SHIELD -> "س"
                     SnakesAndLaddersSpecialTile.BONUS_ROLL -> "+"
                     SnakesAndLaddersSpecialTile.SWAP_CHOICE -> "⇄"
-                    SnakesAndLaddersSpecialTile.FREEZE_TURN -> "❄"
+                    SnakesAndLaddersSpecialTile.FREEZE_TURN -> "ت"
                 }
                 badgePaint.color = Color.White.toArgb()
                 drawContext.canvas.nativeCanvas.drawText(
@@ -1254,36 +1259,8 @@ fun SnakesDiceFace(
     modifier: Modifier = Modifier
 ) {
     val safeVal = value.coerceIn(1, 6)
-    Canvas(modifier = modifier) {
-        val side = minOf(size.width, size.height)
-        val topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f)
-        val corner = CornerRadius(side * 0.2f, side * 0.2f)
-        drawRoundRect(
-            color = Color(0x36000000),
-            topLeft = topLeft + Offset(0f, side * 0.05f),
-            size = Size(side, side),
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFFFFDF7), Color(0xFFF3E4C6)),
-                startY = topLeft.y,
-                endY = topLeft.y + side
-            ),
-            topLeft = topLeft,
-            size = Size(side, side),
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            color = SnakesPalette.BrassMid,
-            topLeft = topLeft,
-            size = Size(side, side),
-            cornerRadius = corner,
-            style = Stroke(width = 1.8.dp.toPx())
-        )
-        val pipColor = if (safeVal == 1) Color(0xFFB91C1C) else Color(0xFF1F2937)
-        val pipR = side * 0.095f
-        val pips: List<Pair<Float, Float>> = when (safeVal) {
+    val pips: List<Pair<Float, Float>> = remember(safeVal) {
+        when (safeVal) {
             1 -> listOf(0.5f to 0.5f)
             2 -> listOf(0.28f to 0.28f, 0.72f to 0.72f)
             3 -> listOf(0.26f to 0.26f, 0.5f to 0.5f, 0.74f to 0.74f)
@@ -1295,12 +1272,48 @@ fun SnakesDiceFace(
                 0.28f to 0.76f, 0.72f to 0.76f
             )
         }
-        pips.forEach { (fx, fy) ->
-            drawCircle(
-                color = pipColor,
-                radius = pipR,
-                center = Offset(topLeft.x + side * fx, topLeft.y + side * fy)
-            )
-        }
     }
+    Box(
+        modifier = modifier.drawWithCache {
+            val side = minOf(size.width, size.height)
+            val topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f)
+            val corner = CornerRadius(side * 0.2f, side * 0.2f)
+            val faceBrush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFFFFDF7), Color(0xFFF3E4C6)),
+                startY = topLeft.y,
+                endY = topLeft.y + side
+            )
+            val pipColor = if (safeVal == 1) Color(0xFFB91C1C) else Color(0xFF1F2937)
+            val pipR = side * 0.095f
+            val borderPx = 1.8.dp.toPx()
+            onDrawBehind {
+                drawRoundRect(
+                    color = Color(0x36000000),
+                    topLeft = topLeft + Offset(0f, side * 0.05f),
+                    size = Size(side, side),
+                    cornerRadius = corner
+                )
+                drawRoundRect(
+                    brush = faceBrush,
+                    topLeft = topLeft,
+                    size = Size(side, side),
+                    cornerRadius = corner
+                )
+                drawRoundRect(
+                    color = SnakesPalette.BrassMid,
+                    topLeft = topLeft,
+                    size = Size(side, side),
+                    cornerRadius = corner,
+                    style = Stroke(width = borderPx)
+                )
+                pips.forEach { (fx, fy) ->
+                    drawCircle(
+                        color = pipColor,
+                        radius = pipR,
+                        center = Offset(topLeft.x + side * fx, topLeft.y + side * fy)
+                    )
+                }
+            }
+        }
+    )
 }

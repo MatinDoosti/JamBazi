@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -111,6 +111,10 @@ import com.example.game.battleship.fleetSpecs
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.screenRecoil
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.ConfettiCannonOverlay
@@ -206,16 +210,18 @@ fun BattleshipGameplayScreen(
     }
 
     // Combat feedback state (impact bursts, expanding splash ripple, hit shake, sunk banner, SFX & haptics)
-    val shakeX = remember { Animatable(0f) }
-    var burstTrigger by remember { mutableStateOf<Long?>(null) }
-    var burstCell by remember { mutableStateOf<GridCell?>(null) }
-    var burstStyle by remember { mutableStateOf(ImpactBurstStyle.WATER_SPLASH) }
-    var burstOnOwnBoard by remember { mutableStateOf(false) }
-    var bonusPopupTrigger by remember { mutableStateOf<Long?>(null) }
-    var sunkBannerText by remember { mutableStateOf<String?>(null) }
-    var lastHandledEventSeq by remember { mutableLongStateOf(safeState.lastEvent?.sequenceNumber ?: 0L) }
-    var showOwnFleetPeek by remember { mutableStateOf(false) }
-    var showResignDialog by remember { mutableStateOf(false) }
+    val shakeX = remember(safeState.matchId) { Animatable(0f) }
+    var burstTrigger by remember(safeState.matchId) { mutableStateOf<Long?>(null) }
+    var burstCell by remember(safeState.matchId) { mutableStateOf<GridCell?>(null) }
+    var burstStyle by remember(safeState.matchId) { mutableStateOf(ImpactBurstStyle.WATER_SPLASH) }
+    var burstOnOwnBoard by remember(safeState.matchId) { mutableStateOf(false) }
+    var bonusPopupTrigger by remember(safeState.matchId) { mutableStateOf<Long?>(null) }
+    var sunkBannerText by remember(safeState.matchId) { mutableStateOf<String?>(null) }
+    var sunkShockwaveTrigger by remember(safeState.matchId) { mutableStateOf<Long?>(null) }
+    var lastHandledEventSeq by remember(safeState.matchId) { mutableLongStateOf(safeState.lastEvent?.sequenceNumber ?: 0L) }
+    var showOwnFleetPeek by remember(safeState.matchId) { mutableStateOf(false) }
+    var showResignDialog by remember(safeState.matchId) { mutableStateOf(false) }
+    var isEmoteStripOpen by remember(safeState.matchId) { mutableStateOf(false) }
 
     LaunchedEffect(safeState.lastEvent?.sequenceNumber) {
         val ev = safeState.lastEvent ?: return@LaunchedEffect
@@ -259,6 +265,7 @@ fun BattleshipGameplayScreen(
         }
 
         if (anySunk?.sunkShipType != null) {
+            sunkShockwaveTrigger = ev.sequenceNumber
             val prefix = if (ev.targetPlayerId == ownId) "کشتی شما: " else ""
             sunkBannerText = "$prefix${anySunk.sunkShipType.titleFa} غرق شد!"
             val holdMs = if (GamePacingConfig.instantForTests) 0L else (2100 * speedScale).toLong()
@@ -277,6 +284,12 @@ fun BattleshipGameplayScreen(
     BattleshipTableShell(
         modifier = modifier
             .fillMaxSize()
+            .screenRecoil(
+                triggerKey = sunkShockwaveTrigger,
+                amplitudePx = 10f,
+                vignetteColor = Color(0xFFEF4444),
+                vignetteMaxAlpha = 0.22f
+            )
             .graphicsLayer { translationX = shakeX.value }
             .testTag("battleship_screen")
     ) {
@@ -334,6 +347,37 @@ fun BattleshipGameplayScreen(
 
         // Victory celebration confetti
         ConfettiCannonOverlay(active = isFinished && didWin && animationsEnabled)
+
+        // Shockwave burst when a warship is sunk
+        ShockwaveRippleOverlay(
+            triggerKey = sunkShockwaveTrigger,
+            ringColor = Color(0xFFF97316),
+            ringCount = 3
+        )
+
+        // Tabletop quick emote trigger + floating seat bubbles
+        if (!isFinished) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 10.dp, bottom = 10.dp)
+            )
+        }
+        TabletopEmoteOverlayLayer(
+            localPlayerId = ownId,
+            seatOrder = listOf(safeState.playerOneId, safeState.playerTwoId),
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            peripheralSeatLayout = false,
+            topClearance = 64.dp,
+            bottomStripClearance = 68.dp,
+            bottomBubbleClearance = 74.dp,
+            compactViewport = true
+        )
 
         // Compact Landscape-safe Naval Victory Modal
         if (isFinished) {
@@ -612,6 +656,7 @@ private fun BattleshipPlacementView(
                         highlightedShipId = if (!isWaitingForOpponent) selectedShipId else null,
                         ghostShip = previewGhostShip,
                         ghostValid = previewGhostValid,
+                        showSonarSweep = true,
                         animationsEnabled = animationsEnabled,
                         onCellTap = handleCellTap,
                         testTag = "battleship_placement_grid"
@@ -830,6 +875,7 @@ private fun BattleshipPlacementView(
                         highlightedShipId = if (!isWaitingForOpponent) selectedShipId else null,
                         ghostShip = previewGhostShip,
                         ghostValid = previewGhostValid,
+                        showSonarSweep = true,
                         animationsEnabled = animationsEnabled,
                         onCellTap = handleCellTap,
                         testTag = "battleship_placement_grid"
@@ -2060,24 +2106,30 @@ private fun WaterRippleEffect(
         progress.animateTo(1f, tween(durationMillis = durationMs, easing = FastOutSlowInEasing))
     }
     if (progress.value >= 0.99f) return
-    Canvas(modifier = Modifier.size(size)) {
-        val t = progress.value
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val maxR = this.size.minDimension / 2f
-        val alpha = (1f - t).coerceIn(0f, 1f)
-        drawCircle(
-            color = BattleshipPalette.MissRipple.copy(alpha = alpha * 0.72f),
-            radius = maxR * (0.15f + 0.75f * t),
-            center = center,
-            style = Stroke(width = (3.5f * (1f - t)).coerceAtLeast(1f))
-        )
-        drawCircle(
-            color = BattleshipPalette.MissRing.copy(alpha = alpha * 0.55f),
-            radius = maxR * (0.05f + 0.52f * t),
-            center = center,
-            style = Stroke(width = (2.4f * (1f - t)).coerceAtLeast(1f))
-        )
-    }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .drawWithCache {
+                val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                val maxR = this.size.minDimension / 2f
+                onDrawBehind {
+                    val t = progress.value
+                    val alpha = (1f - t).coerceIn(0f, 1f)
+                    drawCircle(
+                        color = BattleshipPalette.MissRipple.copy(alpha = alpha * 0.72f),
+                        radius = maxR * (0.15f + 0.75f * t),
+                        center = center,
+                        style = Stroke(width = (3.5f * (1f - t)).coerceAtLeast(1f))
+                    )
+                    drawCircle(
+                        color = BattleshipPalette.MissRing.copy(alpha = alpha * 0.55f),
+                        radius = maxR * (0.05f + 0.52f * t),
+                        center = center,
+                        style = Stroke(width = (2.4f * (1f - t)).coerceAtLeast(1f))
+                    )
+                }
+            }
+    )
 }
 
 @Composable
@@ -2104,135 +2156,139 @@ private fun BattleshipBoardCanvas(
     val sunkIds = remember(sunkShips) { sunkShips.mapTo(HashSet()) { it.id } }
     val scratch = remember { BattleshipDrawScratch() }
 
-    Canvas(
-        modifier = modifier.let { base ->
-            if (onCellTap != null) {
-                base.pointerInput(gridSize, onCellTap) {
-                    detectTapGestures { offset ->
-                        val cellW = size.width.toFloat() / gridSize
-                        val cellH = size.height.toFloat() / gridSize
-                        val col = floor(offset.x / cellW).toInt().coerceIn(0, gridSize - 1)
-                        val row = floor(offset.y / cellH).toInt().coerceIn(0, gridSize - 1)
-                        onCellTap(GridCell(row, col))
+    Box(
+        modifier = modifier
+            .let { base ->
+                if (onCellTap != null) {
+                    base.pointerInput(gridSize, onCellTap) {
+                        detectTapGestures { offset ->
+                            val cellW = size.width.toFloat() / gridSize
+                            val cellH = size.height.toFloat() / gridSize
+                            val col = floor(offset.x / cellW).toInt().coerceIn(0, gridSize - 1)
+                            val row = floor(offset.y / cellH).toInt().coerceIn(0, gridSize - 1)
+                            onCellTap(GridCell(row, col))
+                        }
+                    }
+                } else base
+            }
+            .drawWithCache {
+                val cellSize = size.width / gridSize
+                val shipsToDraw = if (revealShips) ships else sunkShips
+                onDrawBehind {
+                    drawOceanGridBackdrop(
+                        gridSize = gridSize,
+                        wavePhase = wavePhase,
+                        highlightRadar = sonarMode,
+                        showSonarSweep = showSonarSweep,
+                        scratch = scratch,
+                        isMini = isMini
+                    )
+
+                    // Sonar 3x3 scan overlays
+                    sonarPings.forEach { ping ->
+                        val leftCol = (ping.centerCol - 1).coerceAtLeast(0)
+                        val rightCol = (ping.centerCol + 1).coerceAtMost(gridSize - 1)
+                        val topRow = (ping.centerRow - 1).coerceAtLeast(0)
+                        val bottomRow = (ping.centerRow + 1).coerceAtMost(gridSize - 1)
+                        drawRoundRect(
+                            color = if (ping.detectedShipCells > 0) Color(0x2A22D3EE) else Color(0x1864748B),
+                            topLeft = Offset(leftCol * cellSize, topRow * cellSize),
+                            size = Size((rightCol - leftCol + 1) * cellSize, (bottomRow - topRow + 1) * cellSize),
+                            cornerRadius = CornerRadius(6f, 6f)
+                        )
+                        drawRoundRect(
+                            color = if (ping.detectedShipCells > 0) Color(0xCC22D3EE) else Color(0x6694A3B8),
+                            topLeft = Offset(leftCol * cellSize, topRow * cellSize),
+                            size = Size((rightCol - leftCol + 1) * cellSize, (bottomRow - topRow + 1) * cellSize),
+                            cornerRadius = CornerRadius(6f, 6f),
+                            style = Stroke(width = 1.8f)
+                        )
+                    }
+
+                    // Draw vessels (own intact ships or revealed sunk enemy ships)
+                    shipsToDraw.forEach { ship ->
+                        val sunk = ship.id in sunkIds
+                        drawWarshipHull(
+                            ship = ship,
+                            cellSize = cellSize,
+                            isSunk = sunk,
+                            isMini = isMini,
+                            scratch = scratch
+                        )
+                        if (highlightedShipId == ship.id && !isMini) {
+                            val w = if (ship.orientation == ShipOrientation.HORIZONTAL) ship.type.length * cellSize else cellSize
+                            val h = if (ship.orientation == ShipOrientation.VERTICAL) ship.type.length * cellSize else cellSize
+                            drawRoundRect(
+                                color = BattleshipPalette.GoldAccent,
+                                topLeft = Offset(ship.col * cellSize + 1f, ship.row * cellSize + 1f),
+                                size = Size(w - 2f, h - 2f),
+                                cornerRadius = CornerRadius(7f, 7f),
+                                style = Stroke(width = 2.4f)
+                            )
+                        }
+                    }
+
+                    // Placement ghost preview (green valid / crimson invalid)
+                    if (ghostShip != null && !isMini) {
+                        drawWarshipHull(
+                            ship = ghostShip,
+                            cellSize = cellSize,
+                            isGhost = true,
+                            ghostValid = ghostValid,
+                            scratch = scratch
+                        )
+                    }
+
+                    // Draw bespoke .webp naval hit/miss markers (or procedural pegs on mini-radar/fallback)
+                    incomingShots.forEach { (idx, shotState) ->
+                        val cell = GridCell.fromIndex(idx, gridSize)
+                        val center = Offset((cell.col + 0.5f) * cellSize, (cell.row + 0.5f) * cellSize)
+                        when (shotState) {
+                            CellShotState.MISS -> drawMissMarker(
+                                center = center,
+                                cellSize = cellSize,
+                                isMini = isMini,
+                                missSplash = sprites.missSplash
+                            )
+                            CellShotState.CLEARED -> if (!isMini) drawClearedWaterDot(center, cellSize)
+                            CellShotState.HIT -> drawHitMarker(
+                                center = center,
+                                cellSize = cellSize,
+                                isSunkCell = false,
+                                isMini = isMini,
+                                hitExplosion = sprites.hitExplosion
+                            )
+                            CellShotState.SUNK -> drawHitMarker(
+                                center = center,
+                                cellSize = cellSize,
+                                isSunkCell = true,
+                                isMini = isMini,
+                                hitExplosion = sprites.hitExplosion
+                            )
+                            CellShotState.UNKNOWN -> Unit
+                        }
+                    }
+
+                    // Queued Salvo target reticles
+                    selectedSalvoTargets.forEach { target ->
+                        drawAimingReticle(
+                            topLeft = Offset(target.col * cellSize, target.row * cellSize),
+                            cellSize = cellSize,
+                            color = Color(0xFFFB923C),
+                            radarPing = sprites.radarPing
+                        )
+                    }
+
+                    // Last crosshair lock reticle
+                    if (aimedCell != null && selectedSalvoTargets.isEmpty()) {
+                        drawAimingReticle(
+                            topLeft = Offset(aimedCell.col * cellSize, aimedCell.row * cellSize),
+                            cellSize = cellSize,
+                            color = BattleshipPalette.GoldAccent,
+                            radarPing = sprites.radarPing
+                        )
                     }
                 }
-            } else base
-        }
-    ) {
-        val cellSize = size.width / gridSize
-        drawOceanGridBackdrop(
-            gridSize = gridSize,
-            wavePhase = wavePhase,
-            highlightRadar = sonarMode,
-            showSonarSweep = showSonarSweep,
-            scratch = scratch,
-            isMini = isMini
-        )
-
-        // Sonar 3x3 scan overlays
-        sonarPings.forEach { ping ->
-            val leftCol = (ping.centerCol - 1).coerceAtLeast(0)
-            val rightCol = (ping.centerCol + 1).coerceAtMost(gridSize - 1)
-            val topRow = (ping.centerRow - 1).coerceAtLeast(0)
-            val bottomRow = (ping.centerRow + 1).coerceAtMost(gridSize - 1)
-            drawRoundRect(
-                color = if (ping.detectedShipCells > 0) Color(0x2A22D3EE) else Color(0x1864748B),
-                topLeft = Offset(leftCol * cellSize, topRow * cellSize),
-                size = Size((rightCol - leftCol + 1) * cellSize, (bottomRow - topRow + 1) * cellSize),
-                cornerRadius = CornerRadius(6f, 6f)
-            )
-            drawRoundRect(
-                color = if (ping.detectedShipCells > 0) Color(0xCC22D3EE) else Color(0x6694A3B8),
-                topLeft = Offset(leftCol * cellSize, topRow * cellSize),
-                size = Size((rightCol - leftCol + 1) * cellSize, (bottomRow - topRow + 1) * cellSize),
-                cornerRadius = CornerRadius(6f, 6f),
-                style = Stroke(width = 1.8f)
-            )
-        }
-
-        // Draw vessels (own intact ships or revealed sunk enemy ships)
-        val shipsToDraw = if (revealShips) ships else sunkShips
-        shipsToDraw.forEach { ship ->
-            val sunk = ship.id in sunkIds
-            drawWarshipHull(
-                ship = ship,
-                cellSize = cellSize,
-                isSunk = sunk,
-                isMini = isMini,
-                scratch = scratch
-            )
-            if (highlightedShipId == ship.id && !isMini) {
-                val w = if (ship.orientation == ShipOrientation.HORIZONTAL) ship.type.length * cellSize else cellSize
-                val h = if (ship.orientation == ShipOrientation.VERTICAL) ship.type.length * cellSize else cellSize
-                drawRoundRect(
-                    color = BattleshipPalette.GoldAccent,
-                    topLeft = Offset(ship.col * cellSize + 1f, ship.row * cellSize + 1f),
-                    size = Size(w - 2f, h - 2f),
-                    cornerRadius = CornerRadius(7f, 7f),
-                    style = Stroke(width = 2.4f)
-                )
             }
-        }
-
-        // Placement ghost preview (green valid / crimson invalid)
-        if (ghostShip != null && !isMini) {
-            drawWarshipHull(
-                ship = ghostShip,
-                cellSize = cellSize,
-                isGhost = true,
-                ghostValid = ghostValid,
-                scratch = scratch
-            )
-        }
-
-        // Draw bespoke .webp naval hit/miss markers (or procedural pegs on mini-radar/fallback)
-        incomingShots.forEach { (idx, shotState) ->
-            val cell = GridCell.fromIndex(idx, gridSize)
-            val center = Offset((cell.col + 0.5f) * cellSize, (cell.row + 0.5f) * cellSize)
-            when (shotState) {
-                CellShotState.MISS -> drawMissMarker(
-                    center = center,
-                    cellSize = cellSize,
-                    isMini = isMini,
-                    missSplash = sprites.missSplash
-                )
-                CellShotState.CLEARED -> if (!isMini) drawClearedWaterDot(center, cellSize)
-                CellShotState.HIT -> drawHitMarker(
-                    center = center,
-                    cellSize = cellSize,
-                    isSunkCell = false,
-                    isMini = isMini,
-                    hitExplosion = sprites.hitExplosion
-                )
-                CellShotState.SUNK -> drawHitMarker(
-                    center = center,
-                    cellSize = cellSize,
-                    isSunkCell = true,
-                    isMini = isMini,
-                    hitExplosion = sprites.hitExplosion
-                )
-                CellShotState.UNKNOWN -> Unit
-            }
-        }
-
-        // Queued Salvo target reticles
-        selectedSalvoTargets.forEach { target ->
-            drawAimingReticle(
-                topLeft = Offset(target.col * cellSize, target.row * cellSize),
-                cellSize = cellSize,
-                color = Color(0xFFFB923C),
-                radarPing = sprites.radarPing
-            )
-        }
-
-        // Last crosshair lock reticle
-        if (aimedCell != null && selectedSalvoTargets.isEmpty()) {
-            drawAimingReticle(
-                topLeft = Offset(aimedCell.col * cellSize, aimedCell.row * cellSize),
-                cellSize = cellSize,
-                color = BattleshipPalette.GoldAccent,
-                radarPing = sprites.radarPing
-            )
-        }
-    }
+    )
 }

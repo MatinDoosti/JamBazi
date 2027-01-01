@@ -14,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -104,6 +104,7 @@ import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.GameMomentBanner
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
@@ -955,6 +956,12 @@ fun MenschGameplayScreen(
                 }
             }
 
+            ShockwaveRippleOverlay(
+                triggerKey = captureBurst?.seq,
+                ringColor = Color(0xFFEF4444),
+                ringCount = 3,
+                modifier = Modifier.zIndex(19f)
+            )
             ConfettiCannonOverlay(
                 active = isMatchOver && !isMoveVisualBusy && animationsEnabled,
                 modifier = Modifier.zIndex(20f)
@@ -1332,85 +1339,91 @@ private fun MenschBoardCanvasWithOverlay(
             )
 
             // لایه ۲: پیش‌نمایش مقصد + هشدار قرمز ضربه (Crosshair) + اسپرایت مهره‌های سه‌بعدی WebP
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val side = minOf(size.width, size.height)
-                val cell = side / 11f
-                val pulseScale = legalHaloScaleProvider()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val side = minOf(size.width, size.height)
+                        val cell = side / 11f
+                        onDrawBehind {
+                            val pulseScale = legalHaloScaleProvider()
 
-                if (canLocalMove && destinationPreviews.isNotEmpty()) {
-                    destinationPreviews.forEach { preview ->
-                        val fromCenter = Offset(preview.fromGrid.first * cell, preview.fromGrid.second * cell)
-                        val destCenter = Offset(preview.toGrid.first * cell, preview.toGrid.second * cell)
-                        if (destinationPreviews.size == 1) {
-                            drawLine(
-                                color = if (preview.isCapture) Color(0xCCEF4444) else SaffronGold.copy(alpha = 0.78f),
-                                start = fromCenter,
-                                end = destCenter,
-                                strokeWidth = (cell * 0.06f).coerceIn(1.8f, 3.2f),
-                                cap = StrokeCap.Round,
-                                pathEffect = dashedPathEffect
-                            )
-                        }
-                        if (preview.isCapture) {
-                            val r = cell * 0.45f * pulseScale.coerceIn(0.95f, 1.15f)
-                            drawCircle(color = Color(0x42EF4444), radius = r * 1.06f, center = destCenter)
-                            drawCircle(
-                                color = Color(0xFFEF4444),
-                                radius = r,
-                                center = destCenter,
-                                style = Stroke(width = (cell * 0.08f).coerceIn(2.0f, 3.6f))
-                            )
-                            val tick = r * 0.34f
-                            val strokeW = (cell * 0.065f).coerceIn(1.8f, 3.0f)
-                            drawLine(Color(0xFFFECACA), Offset(destCenter.x - r - tick * 0.3f, destCenter.y), Offset(destCenter.x - r + tick, destCenter.y), strokeW, StrokeCap.Round)
-                            drawLine(Color(0xFFFECACA), Offset(destCenter.x + r - tick, destCenter.y), Offset(destCenter.x + r + tick * 0.3f, destCenter.y), strokeW, StrokeCap.Round)
-                            drawLine(Color(0xFFFECACA), Offset(destCenter.x, destCenter.y - r - tick * 0.3f), Offset(destCenter.x, destCenter.y - r + tick), strokeW, StrokeCap.Round)
-                            drawLine(Color(0xFFFECACA), Offset(destCenter.x, destCenter.y + r - tick), Offset(destCenter.x, destCenter.y + r + tick * 0.3f), strokeW, StrokeCap.Round)
-                        } else {
-                            drawCircle(
-                                color = SaffronGold.copy(alpha = 0.28f),
-                                radius = cell * 0.42f * pulseScale.coerceIn(0.95f, 1.15f),
-                                center = destCenter
-                            )
-                            drawCircle(
-                                color = SaffronGold,
-                                radius = cell * 0.42f,
-                                center = destCenter,
-                                style = Stroke(width = (cell * 0.07f).coerceIn(2.0f, 3.2f))
-                            )
+                            if (canLocalMove && destinationPreviews.isNotEmpty()) {
+                                destinationPreviews.forEach { preview ->
+                                    val fromCenter = Offset(preview.fromGrid.first * cell, preview.fromGrid.second * cell)
+                                    val destCenter = Offset(preview.toGrid.first * cell, preview.toGrid.second * cell)
+                                    if (destinationPreviews.size == 1) {
+                                        drawLine(
+                                            color = if (preview.isCapture) Color(0xCCEF4444) else SaffronGold.copy(alpha = 0.78f),
+                                            start = fromCenter,
+                                            end = destCenter,
+                                            strokeWidth = (cell * 0.06f).coerceIn(1.8f, 3.2f),
+                                            cap = StrokeCap.Round,
+                                            pathEffect = dashedPathEffect
+                                        )
+                                    }
+                                    if (preview.isCapture) {
+                                        val r = cell * 0.45f * pulseScale.coerceIn(0.95f, 1.15f)
+                                        drawCircle(color = Color(0x42EF4444), radius = r * 1.06f, center = destCenter)
+                                        drawCircle(
+                                            color = Color(0xFFEF4444),
+                                            radius = r,
+                                            center = destCenter,
+                                            style = Stroke(width = (cell * 0.08f).coerceIn(2.0f, 3.6f))
+                                        )
+                                        val tick = r * 0.34f
+                                        val strokeW = (cell * 0.065f).coerceIn(1.8f, 3.0f)
+                                        drawLine(Color(0xFFFECACA), Offset(destCenter.x - r - tick * 0.3f, destCenter.y), Offset(destCenter.x - r + tick, destCenter.y), strokeW, StrokeCap.Round)
+                                        drawLine(Color(0xFFFECACA), Offset(destCenter.x + r - tick, destCenter.y), Offset(destCenter.x + r + tick * 0.3f, destCenter.y), strokeW, StrokeCap.Round)
+                                        drawLine(Color(0xFFFECACA), Offset(destCenter.x, destCenter.y - r - tick * 0.3f), Offset(destCenter.x, destCenter.y - r + tick), strokeW, StrokeCap.Round)
+                                        drawLine(Color(0xFFFECACA), Offset(destCenter.x, destCenter.y + r - tick), Offset(destCenter.x, destCenter.y + r + tick * 0.3f), strokeW, StrokeCap.Round)
+                                    } else {
+                                        drawCircle(
+                                            color = SaffronGold.copy(alpha = 0.28f),
+                                            radius = cell * 0.42f * pulseScale.coerceIn(0.95f, 1.15f),
+                                            center = destCenter
+                                        )
+                                        drawCircle(
+                                            color = SaffronGold,
+                                            radius = cell * 0.42f,
+                                            center = destCenter,
+                                            style = Stroke(width = (cell * 0.07f).coerceIn(2.0f, 3.2f))
+                                        )
+                                    }
+                                }
+                            }
+
+                            renderedPawns
+                                .sortedWith(compareBy<RenderedPawn> { it.isMoving }.thenBy { it.gridY })
+                                .forEach { pawn ->
+                                    val idleLegalLift = if (pawn.isLegal && !pawn.isMoving) cell * 0.09f else 0f
+                                    val pawnBitmap = spritePack.pawnByColor[pawn.color]
+                                    if (pawnBitmap != null) {
+                                        drawMenschPawnSprite(
+                                            center = Offset(pawn.gridX * cell, pawn.gridY * cell),
+                                            cell = cell,
+                                            color = pawn.color,
+                                            pawnBitmap = pawnBitmap,
+                                            isLegal = pawn.isLegal,
+                                            legalHaloScale = pulseScale,
+                                            liftPx = pawn.liftGridUnits * cell + idleLegalLift,
+                                            scaleMultiplier = pawn.scaleMultiplier
+                                        )
+                                    } else {
+                                        drawTurnedTabletopPawn(
+                                            center = Offset(pawn.gridX * cell, pawn.gridY * cell),
+                                            cell = cell,
+                                            color = pawn.color,
+                                            isLegal = pawn.isLegal,
+                                            legalHaloScale = pulseScale,
+                                            liftPx = pawn.liftGridUnits * cell + idleLegalLift,
+                                            scaleMultiplier = pawn.scaleMultiplier
+                                        )
+                                    }
+                                }
                         }
                     }
-                }
-
-                renderedPawns
-                    .sortedWith(compareBy<RenderedPawn> { it.isMoving }.thenBy { it.gridY })
-                    .forEach { pawn ->
-                        val idleLegalLift = if (pawn.isLegal && !pawn.isMoving) cell * 0.09f else 0f
-                        val pawnBitmap = spritePack.pawnByColor[pawn.color]
-                        if (pawnBitmap != null) {
-                            drawMenschPawnSprite(
-                                center = Offset(pawn.gridX * cell, pawn.gridY * cell),
-                                cell = cell,
-                                color = pawn.color,
-                                pawnBitmap = pawnBitmap,
-                                isLegal = pawn.isLegal,
-                                legalHaloScale = pulseScale,
-                                liftPx = pawn.liftGridUnits * cell + idleLegalLift,
-                                scaleMultiplier = pawn.scaleMultiplier
-                            )
-                        } else {
-                            drawTurnedTabletopPawn(
-                                center = Offset(pawn.gridX * cell, pawn.gridY * cell),
-                                cell = cell,
-                                color = pawn.color,
-                                isLegal = pawn.isLegal,
-                                legalHaloScale = pulseScale,
-                                liftPx = pawn.liftGridUnits * cell + idleLegalLift,
-                                scaleMultiplier = pawn.scaleMultiplier
-                            )
-                        }
-                    }
-            }
+            )
 
             if (cellPx > 0f) {
                 // لایه ۳: نشان شمارنده مهره‌های هم‌خانه (`×2`, `×3`, ...)

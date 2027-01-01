@@ -156,8 +156,8 @@ fun DotsAndBoxesSettingsSheet(
                             ) {
                                 val quickPresets = listOf(
                                     Triple("سریع ۴×۴", "db_quick_preset_fast4") { 4 to 15_000L },
-                                    Triple("استاندارد ۵×۵", "db_quick_preset_std5") { 5 to 0L },
-                                    Triple("تورنمنت ۷×۷", "db_quick_preset_tourney7") { 7 to 30_000L }
+                                    Triple("کلاسیک ۵×۵", "db_quick_preset_std5") { 5 to 0L },
+                                    Triple("حرفه‌ای ۷×۷", "db_quick_preset_tourney7") { 7 to 30_000L }
                                 )
                                 quickPresets.forEach { (label, tag, specProvider) ->
                                     val (side, timerMs) = specProvider()
@@ -211,6 +211,22 @@ fun DotsAndBoxesSettingsSheet(
                                     }
                                 }
                             }
+                            val activePresetHint = when {
+                                config.dotsRows == 4 && config.turnTimeLimitMs == 15_000L ->
+                                    "صفحه جمع‌وجور ۹ خانه‌ای با تایمر ۱۵ ثانیه برای رقابت سریع"
+                                config.dotsRows == 5 && config.turnTimeLimitMs == null ->
+                                    "صفحه استاندارد ۱۶ خانه‌ای بدون محدودیت زمان"
+                                config.dotsRows == 7 && config.turnTimeLimitMs == 30_000L ->
+                                    "صفحه بزرگ ۳۶ خانه‌ای با تایمر ۳۰ ثانیه مناسب حرفه‌ای‌ها"
+                                config.dotsRows == 8 ->
+                                    "صفحه ۴۹ خانه‌ای؛ پیشنهاد می‌شود روی گوشی کوچک با دقت لمس کنید"
+                                else -> "پیش‌تنظیم دلخواه خودتان فعال است"
+                            }
+                            Text(
+                                text = activePresetHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -307,6 +323,22 @@ fun DotsAndBoxesSettingsSheet(
                                     }
                                 }
                             }
+                            val activePresetHint = when {
+                                config.dotsRows == 4 && config.turnTimeLimitMs == 15_000L ->
+                                    "صفحه جمع‌وجور ۹ خانه‌ای با تایمر ۱۵ ثانیه برای رقابت سریع"
+                                config.dotsRows == 5 && config.turnTimeLimitMs == null ->
+                                    "صفحه استاندارد ۱۶ خانه‌ای بدون محدودیت زمان"
+                                config.dotsRows == 7 && config.turnTimeLimitMs == 30_000L ->
+                                    "صفحه بزرگ ۳۶ خانه‌ای با تایمر ۳۰ ثانیه مناسب حرفه‌ای‌ها"
+                                config.dotsRows == 8 ->
+                                    "صفحه ۴۹ خانه‌ای؛ پیشنهاد می‌شود روی گوشی کوچک با دقت لمس کنید"
+                                else -> "پیش‌تنظیم دلخواه خودتان فعال است"
+                            }
+                            Text(
+                                text = activePresetHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
