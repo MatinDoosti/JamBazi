@@ -93,6 +93,9 @@ import com.example.domain.model.TableThemeOverride
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
@@ -129,12 +132,13 @@ fun DabernaGameplayScreen(
     modifier: Modifier = Modifier
 ) {
     var showMasterBoardSheet by remember { mutableStateOf(false) }
-    var selectedPlayerId by remember { mutableStateOf(viewerPlayerId ?: state.players.firstOrNull()?.playerId) }
-    var selectedCardIndex by remember { mutableIntStateOf(0) }
-    var lastPlayedTile by remember { mutableStateOf<Int?>(null) }
-    var lastPlayedPrizeSeq by remember { mutableStateOf<Long?>(null) }
-    var hasPlayedVictory by remember { mutableStateOf(false) }
-    var prizeCeremonyText by remember { mutableStateOf<String?>(null) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
+    var selectedPlayerId by remember(state.matchId) { mutableStateOf(viewerPlayerId ?: state.players.firstOrNull()?.playerId) }
+    var selectedCardIndex by remember(state.matchId) { mutableIntStateOf(0) }
+    var lastPlayedTile by remember(state.matchId) { mutableStateOf<Int?>(null) }
+    var lastPlayedPrizeSeq by remember(state.matchId) { mutableStateOf<Long?>(null) }
+    var hasPlayedVictory by remember(state.matchId) { mutableStateOf(false) }
+    var prizeCeremonyText by remember(state.matchId) { mutableStateOf<String?>(null) }
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animSpeed = LocalGameAnimationSpeed.current
     val tableThemeOverride = LocalJamBaziTableVisualPrefs.current.tableThemeOverride
@@ -234,7 +238,6 @@ fun DabernaGameplayScreen(
     } else {
         remember { mutableFloatStateOf(1.0f) }
     }
-    val tensionPulseScale = tensionPulseScaleState.value
 
     // Heritage Persian wooden salon tabletop root (Phase 112)
     Box(
@@ -322,7 +325,7 @@ fun DabernaGameplayScreen(
                         drawnSet = drawnSet,
                         availablePrizes = availablePrizes,
                         singleLineAwarded = singleLineAwarded,
-                        tensionPulseScale = tensionPulseScale,
+                        tensionPulseScaleState = tensionPulseScaleState,
                         safeCardIndex = safeCardIndex,
                         isHotseatMultiPlayer = isHotseatMultiPlayer,
                         canControlDraw = canControlDraw,
@@ -351,7 +354,7 @@ fun DabernaGameplayScreen(
                         drawnSet = drawnSet,
                         availablePrizes = availablePrizes,
                         singleLineAwarded = singleLineAwarded,
-                        tensionPulseScale = tensionPulseScale,
+                        tensionPulseScaleState = tensionPulseScaleState,
                         safeCardIndex = safeCardIndex,
                         isHotseatMultiPlayer = isHotseatMultiPlayer,
                         canControlDraw = canControlDraw,
@@ -425,11 +428,46 @@ fun DabernaGameplayScreen(
             }
         }
 
-        // Celebration Confetti
-        ConfettiCannonOverlay(
-            active = state.phase == DabernaPhase.MATCH_FINISHED ||
-                state.lastClaimFeedback?.accepted == true
+        // Shockwave on prize ceremony or newly drawn tile
+        ShockwaveRippleOverlay(
+            triggerKey = prizeCeremonyText?.let { "${state.matchId}:$it" } ?: state.currentTile?.let { "${state.matchId}:t$it" },
+            ringColor = if (prizeCeremonyText != null) DabernaPalette.GoldBright else DabernaPalette.EmeraldBright,
+            ringCount = if (prizeCeremonyText != null) 3 else 1,
+            modifier = Modifier.fillMaxSize()
         )
+
+        // Celebration Confetti (reduced-motion guarded and strictly transient on prize claim)
+        ConfettiCannonOverlay(
+            active = animationsEnabled && !GamePacingConfig.instantForTests && (
+                state.phase == DabernaPhase.MATCH_FINISHED ||
+                    prizeCeremonyText != null
+                )
+        )
+
+        if (state.phase != DabernaPhase.MATCH_FINISHED) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 10.dp, bottom = 10.dp)
+            )
+        }
+
+        val emoteLocalId = viewerPlayerId ?: activePlayer?.playerId ?: state.players.firstOrNull()?.playerId
+        if (emoteLocalId != null) {
+            TabletopEmoteOverlayLayer(
+                localPlayerId = emoteLocalId,
+                seatOrder = state.players.map { it.playerId },
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                topClearance = 56.dp,
+                bottomStripClearance = 58.dp,
+                bottomBubbleClearance = 76.dp
+            )
+        }
 
         // Compact Landscape-safe Victory Dialog
         if (state.phase == DabernaPhase.MATCH_FINISHED) {
@@ -461,7 +499,7 @@ private fun DabernaLandscapeTabletop(
     drawnSet: Set<Int>,
     availablePrizes: List<DabernaPrizeType>,
     singleLineAwarded: Boolean,
-    tensionPulseScale: Float,
+    tensionPulseScaleState: State<Float>,
     safeCardIndex: Int,
     isHotseatMultiPlayer: Boolean,
     canControlDraw: Boolean,
@@ -638,7 +676,7 @@ private fun DabernaLandscapeTabletop(
                         rivals = rivals,
                         drawnSet = drawnSet,
                         singleLineAwarded = singleLineAwarded,
-                        tensionPulseScale = tensionPulseScale,
+                        tensionPulseScaleState = tensionPulseScaleState,
                         isHotseatMultiPlayer = isHotseatMultiPlayer,
                         onSelectPlayer = onSelectPlayer
                     )
@@ -701,7 +739,7 @@ private fun DabernaLandscapeTabletop(
                         state = state,
                         activePlayer = activePlayer,
                         availablePrizes = availablePrizes,
-                        pulseScale = tensionPulseScale,
+                        pulseScale = tensionPulseScaleState.value,
                         compact = true,
                         onClaimPrize = onClaimPrize
                     )
@@ -719,7 +757,7 @@ private fun DabernaPortraitTabletop(
     drawnSet: Set<Int>,
     availablePrizes: List<DabernaPrizeType>,
     singleLineAwarded: Boolean,
-    tensionPulseScale: Float,
+    tensionPulseScaleState: State<Float>,
     safeCardIndex: Int,
     isHotseatMultiPlayer: Boolean,
     canControlDraw: Boolean,
@@ -911,7 +949,7 @@ private fun DabernaPortraitTabletop(
                 rivals = rivals,
                 drawnSet = drawnSet,
                 singleLineAwarded = singleLineAwarded,
-                tensionPulseScale = tensionPulseScale,
+                tensionPulseScaleState = tensionPulseScaleState,
                 isHotseatMultiPlayer = isHotseatMultiPlayer,
                 onSelectPlayer = onSelectPlayer
             )
@@ -973,7 +1011,7 @@ private fun DabernaPortraitTabletop(
                 state = state,
                 activePlayer = activePlayer,
                 availablePrizes = availablePrizes,
-                pulseScale = tensionPulseScale,
+                pulseScale = tensionPulseScaleState.value,
                 compact = compact,
                 onClaimPrize = onClaimPrize
             )
@@ -1159,7 +1197,7 @@ private fun DabernaPlayersOrRivalsStrip(
     rivals: List<DabernaPlayerState>,
     drawnSet: Set<Int>,
     singleLineAwarded: Boolean,
-    tensionPulseScale: Float,
+    tensionPulseScaleState: State<Float>,
     isHotseatMultiPlayer: Boolean,
     onSelectPlayer: (PlayerId) -> Unit
 ) {
@@ -1221,7 +1259,7 @@ private fun DabernaPlayersOrRivalsStrip(
                 DabernaOpponentTensionBadge(
                     rival = rival,
                     singleLineAwarded = singleLineAwarded,
-                    pulseScale = tensionPulseScale
+                    pulseScale = tensionPulseScaleState.value
                 )
             }
         }

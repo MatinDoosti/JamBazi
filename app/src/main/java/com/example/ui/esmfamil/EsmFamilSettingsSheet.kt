@@ -62,12 +62,56 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.esmfamil.EsmFamilConfig
 import com.example.game.esmfamil.EsmFamilConstants
 import com.example.game.esmfamil.PersianWordNormalizer
+import com.example.ui.components.GameConfigPresetsCard
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.session.ErrorMessageCard
+
+internal val ESM_FAMIL_BUILT_IN_PRESETS: List<BuiltInGamePreset> = listOf(
+    BuiltInGamePreset(
+        tier = GamePresetTier.QUICK,
+        labelFa = "سریع",
+        hintFa = "۳ دور کوتاه ۶۰ ثانیه‌ای با ۶ ستون اصلی برای دست‌های پرهیجان",
+        configOverrides = mapOf(
+            EsmFamilConstants.KEY_TOTAL_ROUNDS to "3",
+            EsmFamilConstants.KEY_ROUND_TIME_LIMIT_SEC to "60",
+            EsmFamilConstants.KEY_NON_REPEATING_LETTERS to "true"
+        )
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.CLASSIC,
+        labelFa = "کلاسیک",
+        hintFa = "۵ دور ۹۰ ثانیه‌ای با حروف غیرتکراری و حد نصاب متعادل استاپ",
+        configOverrides = mapOf(
+            EsmFamilConstants.KEY_TOTAL_ROUNDS to "5",
+            EsmFamilConstants.KEY_ROUND_TIME_LIMIT_SEC to "90",
+            EsmFamilConstants.KEY_NON_REPEATING_LETTERS to "true"
+        )
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.PRO,
+        labelFa = "حرفه‌ای",
+        hintFa = "۷ دور فشرده با تایمر ۶۰ ثانیه و رقابت نفس‌گیر برای امتیاز ۲۰",
+        configOverrides = mapOf(
+            EsmFamilConstants.KEY_TOTAL_ROUNDS to "7",
+            EsmFamilConstants.KEY_ROUND_TIME_LIMIT_SEC to "60",
+            EsmFamilConstants.KEY_NON_REPEATING_LETTERS to "true"
+        )
+    )
+)
+
+internal fun EsmFamilConfig.matchingBuiltInTier(): GamePresetTier? = when {
+    totalRounds == 3 && roundTimeLimitMs == 60_000L && nonRepeatingLetters -> GamePresetTier.QUICK
+    totalRounds == 5 && roundTimeLimitMs == 90_000L && nonRepeatingLetters -> GamePresetTier.CLASSIC
+    totalRounds == 7 && roundTimeLimitMs == 60_000L && nonRepeatingLetters -> GamePresetTier.PRO
+    else -> null
+}
 
 /**
  * صفحه/برگه تنظیمات کامل «اسم فامیل» پیش از شروع مسابقه:
@@ -92,6 +136,7 @@ fun EsmFamilSettingsSheet(
         EsmFamilConstants.MIN_PLAYERS,
         EsmFamilConstants.MAX_PLAYERS
     )
+    val haptics = rememberTabletopHaptics()
     var config by remember(initialConfig) {
         mutableStateOf(
             initialConfig.copy(
@@ -153,6 +198,23 @@ fun EsmFamilSettingsSheet(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item(key = "built_in_presets") {
+                    GameConfigPresetsCard(
+                        presets = emptyList(),
+                        builtInPresets = ESM_FAMIL_BUILT_IN_PRESETS,
+                        selectedBuiltInTier = config.matchingBuiltInTier(),
+                        onApplyBuiltInPreset = { preset ->
+                            haptics.lightTap()
+                            val base = config.toRawConfigMap() + preset.configOverrides
+                            EsmFamilConfig.fromRawConfigMap(base).onSuccess { loaded ->
+                                config = loaded.copy(stopThreshold = loaded.stopThreshold.coerceIn(1, effectiveMaxStop))
+                            }
+                        },
+                        onApplyPreset = {},
+                        onSavePreset = {},
+                        onDeletePreset = {}
+                    )
+                }
                 if (presetsSection != null) {
                     item(key = "presets_section") {
                         presetsSection(config.toRawConfigMap()) { entries ->

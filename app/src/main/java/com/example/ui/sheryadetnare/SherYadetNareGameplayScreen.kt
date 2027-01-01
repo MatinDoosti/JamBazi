@@ -72,14 +72,18 @@ import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.core.util.PersianDigits
 import kotlinx.coroutines.delay
+import com.example.game.sheryadetnare.PersianPoetryBank
 import com.example.game.sheryadetnare.ReciteJudgeOutcome
 import com.example.game.sheryadetnare.SherYadetNareMode
 import com.example.game.sheryadetnare.SherYadetNareOutcome
 import com.example.game.sheryadetnare.SherYadetNarePhase
+import com.example.game.sheryadetnare.SherYadetNarePrompt
 import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.Card3DFlip
@@ -127,20 +131,21 @@ fun SherYadetNareGameplayScreen(
 
     var revealBannerText by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var revealBannerSeq by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.phase, state.turnNumber) {
         when (state.phase) {
             SherYadetNarePhase.TURN_REVEAL -> {
                 val ok = state.lastTurnRecord?.outcome?.isCorrect == true
                 if (ok) {
-                    GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
-                    haptics.accentPulse()
+                    GameSfxSynthesizer.play(GameSfxCue.GUESS_CORRECT_DING)
+                    haptics.celebrationBurst()
                     if (!GamePacingConfig.instantForTests && animationsEnabled) {
                         revealBannerText = (++revealBannerSeq) to "بیت کامل شد!"
                     }
                 } else {
-                    GameSfxSynthesizer.play(GameSfxCue.COIN_PAY)
-                    haptics.accentPulse()
+                    GameSfxSynthesizer.play(GameSfxCue.WRONG_BUZZ)
+                    haptics.wrongThud()
                 }
             }
             SherYadetNarePhase.MATCH_FINISHED -> {
@@ -312,13 +317,6 @@ fun SherYadetNareGameplayScreen(
                                 totalSeconds = state.config.turnDurationSec,
                                 compact = isCompactPortrait
                             )
-                            if (!isCompactPortrait) {
-                                PulsingUrgentTimerBar(
-                                    remainingSeconds = remainingSec,
-                                    totalSeconds = state.config.turnDurationSec,
-                                    barHeight = 6.dp
-                                )
-                            }
                             IlluminatedCoupletCard(
                                 couplet = prompt.couplet,
                                 firstHemistich = prompt.maskedFirstHemistichFa,
@@ -648,7 +646,50 @@ fun SherYadetNareGameplayScreen(
                 .fillMaxSize()
                 .zIndex(20f)
         )
+
+        if (!isFinished) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 10.dp, bottom = 10.dp)
+                    .zIndex(22f)
+            )
+        }
+
+        val emoteLocalId = localPlayerId ?: state.turnOrder.firstOrNull()
+        if (emoteLocalId != null) {
+            TabletopEmoteOverlayLayer(
+                localPlayerId = emoteLocalId,
+                seatOrder = state.turnOrder,
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                topClearance = 56.dp,
+                bottomStripClearance = 58.dp,
+                bottomBubbleClearance = 76.dp
+            )
+        }
     }
+}
+
+/**
+ * Resolves the authoritative judge answer in `PARTY_RECITE` mode:
+ * - In public Raft state, `missingPhraseFa` is intentionally masked (`""`) for confidentiality.
+ * - For an authorized judge (non-active player), falls back to the local PersianPoetryBank lookup by couplet ID.
+ * - Never reveals the answer to the active reciting player.
+ */
+internal fun resolvePartyReciteJudgeAnswerFa(
+    prompt: SherYadetNarePrompt,
+    viewerIsJudge: Boolean
+): String {
+    val explicit = prompt.couplet.missingPhraseFa.trim()
+    // In unredacted local/PnP mode, the explicit answer is already authorized for display.
+    if (explicit.isNotEmpty()) return explicit
+    // In sealed LAN mode (explicit == ""), only fall back to the poetry bank for authorized judges.
+    if (!viewerIsJudge) return ""
+    return PersianPoetryBank.findById(prompt.couplet.id)?.missingPhraseFa.orEmpty()
 }
 
 @Composable
@@ -974,8 +1015,14 @@ private fun SherAnswerControlsSection(
                     )
                 }
                 if (showJudgePeek) {
+                    val viewerIsJudge = localPlayerId == null || localPlayerId != state.activePlayerId
+                    val judgeAnswer = resolvePartyReciteJudgeAnswerFa(prompt, viewerIsJudge)
                     Text(
-                        text = "پاسخ درست: «${prompt.couplet.missingPhraseFa}»",
+                        text = if (judgeAnswer.isNotBlank()) {
+                            "پاسخ درست: «$judgeAnswer»"
+                        } else {
+                            "پاسخ فقط برای داوران نمایش داده می‌شود."
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = SherSalonPalette.EmeraldBright

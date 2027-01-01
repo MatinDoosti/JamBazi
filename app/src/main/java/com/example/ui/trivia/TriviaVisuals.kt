@@ -10,8 +10,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -112,11 +113,11 @@ internal val TRIVIA_OPTION_PALETTES: List<TriviaOptionPalette> = listOf(
 @Composable
 fun TriviaSpotlightOverlay(modifier: Modifier = Modifier) {
     val animateBeams = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
-    val sway: Float = if (animateBeams) {
+    val swayState = if (animateBeams) {
         val speedMultiplier = LocalGameAnimationSpeed.current.durationMultiplier
         val durationMs = (5200f * speedMultiplier).roundToInt().coerceAtLeast(1800)
         val swayTransition = rememberInfiniteTransition(label = "trivia_spotlight_sway")
-        val animated by swayTransition.animateFloat(
+        swayTransition.animateFloat(
             initialValue = -1f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -125,59 +126,65 @@ fun TriviaSpotlightOverlay(modifier: Modifier = Modifier) {
             ),
             label = "trivia_sway_phase"
         )
-        animated
     } else {
-        0.15f
+        null
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val shift = sway * w * 0.08f
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val leftBeam = Path()
+                val rightBeam = Path()
+                val leftBrush = Brush.verticalGradient(
+                    colors = listOf(
+                        TriviaTablePalette.BrassBright.copy(alpha = 0.11f),
+                        TriviaTablePalette.BrassMid.copy(alpha = 0.01f)
+                    )
+                )
+                val rightBrush = Brush.verticalGradient(
+                    colors = listOf(
+                        TriviaTablePalette.BrassBright.copy(alpha = 0.095f),
+                        TriviaTablePalette.BrassMid.copy(alpha = 0.01f)
+                    )
+                )
+                val haloRadius = maxOf(w, h) * 0.48f
+                val haloCenter = Offset(w * 0.5f, h * 0.34f)
+                val haloBrush = Brush.radialGradient(
+                    colors = listOf(
+                        TriviaTablePalette.BrassMid.copy(alpha = 0.12f),
+                        Color.Transparent
+                    ),
+                    center = haloCenter,
+                    radius = haloRadius
+                )
+                onDrawBehind {
+                    val sway = swayState?.value ?: 0.15f
+                    val shift = sway * w * 0.08f
+                    leftBeam.reset()
+                    leftBeam.moveTo(w * 0.14f, 0f)
+                    leftBeam.lineTo(w * 0.42f + shift, h)
+                    leftBeam.lineTo(w * 0.02f + shift, h)
+                    leftBeam.close()
+                    drawPath(path = leftBeam, brush = leftBrush)
 
-        val leftBeam = Path().apply {
-            moveTo(w * 0.14f, 0f)
-            lineTo(w * 0.42f + shift, h)
-            lineTo(w * 0.02f + shift, h)
-            close()
-        }
-        drawPath(
-            path = leftBeam,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    TriviaTablePalette.BrassBright.copy(alpha = 0.11f),
-                    TriviaTablePalette.BrassMid.copy(alpha = 0.01f)
-                )
-            )
-        )
-        val rightBeam = Path().apply {
-            moveTo(w * 0.86f, 0f)
-            lineTo(w * 0.98f - shift, h)
-            lineTo(w * 0.58f - shift, h)
-            close()
-        }
-        drawPath(
-            path = rightBeam,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    TriviaTablePalette.BrassBright.copy(alpha = 0.095f),
-                    TriviaTablePalette.BrassMid.copy(alpha = 0.01f)
-                )
-            )
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    TriviaTablePalette.BrassMid.copy(alpha = 0.12f),
-                    Color.Transparent
-                ),
-                center = Offset(w * 0.5f, h * 0.34f),
-                radius = maxOf(w, h) * 0.48f
-            ),
-            radius = maxOf(w, h) * 0.48f,
-            center = Offset(w * 0.5f, h * 0.34f)
-        )
-    }
+                    rightBeam.reset()
+                    rightBeam.moveTo(w * 0.86f, 0f)
+                    rightBeam.lineTo(w * 0.98f - shift, h)
+                    rightBeam.lineTo(w * 0.58f - shift, h)
+                    rightBeam.close()
+                    drawPath(path = rightBeam, brush = rightBrush)
+
+                    drawCircle(
+                        brush = haloBrush,
+                        radius = haloRadius,
+                        center = haloCenter
+                    )
+                }
+            }
+    )
 }
 
 /**
@@ -1002,7 +1009,7 @@ fun TriviaFunFactBanner(
                         lineHeight = if (compact) 14.sp else 16.sp
                     ),
                     color = TriviaTablePalette.IvoryCream.copy(alpha = 0.94f),
-                    maxLines = if (compact) 1 else 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
             }

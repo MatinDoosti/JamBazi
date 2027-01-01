@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -371,18 +372,51 @@ fun EsmFamilReviewAndScoringScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = player.displayName,
-                                            style = efTightTextStyle(
-                                                MaterialTheme.typography.titleSmall,
-                                                if (isCompact) 12.5.sp else 14.sp,
-                                                18.sp,
-                                            ),
-                                            fontWeight = FontWeight.Black,
-                                            color = EsmFamilNotebookPalette.SealCrimson,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        val isFlaggedCheater = player.playerId in round.cheatingPlayers
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Text(
+                                                text = player.displayName,
+                                                style = efTightTextStyle(
+                                                    MaterialTheme.typography.titleSmall,
+                                                    if (isCompact) 12.5.sp else 14.sp,
+                                                    18.sp,
+                                                ),
+                                                fontWeight = FontWeight.Black,
+                                                color = EsmFamilNotebookPalette.SealCrimson,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (isFlaggedCheater) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0x28DC2626),
+                                                    border = BorderStroke(1.dp, Color(0xFFDC2626)),
+                                                    modifier = Modifier.testTag("ef_cheating_badge_${player.playerId.value}")
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Warning,
+                                                            contentDescription = "تعارض تعهد پاسخ",
+                                                            tint = Color(0xFFDC2626),
+                                                            modifier = Modifier.size(11.dp)
+                                                        )
+                                                        Text(
+                                                            text = "مغایرت",
+                                                            style = efTightTextStyle(MaterialTheme.typography.labelSmall, 9.sp, 11.sp),
+                                                            fontWeight = FontWeight.Black,
+                                                            color = Color(0xFFDC2626)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -459,25 +493,12 @@ fun EsmFamilReviewAndScoringScreen(
                                             val isSelected = assigned == scoreOption
                                             val inkColor = esmFamilScoreInkColor(scoreOption)
                                             val glyph = esmFamilScoreGlyph(scoreOption)
-                                            val stampBounce = remember(player.playerId.value, safeCategoryIndex, scoreOption) {
-                                                Animatable(1f)
-                                            }
-                                            LaunchedEffect(isSelected, animEnabled) {
-                                                if (isSelected && animEnabled) {
-                                                    stampBounce.snapTo(1.18f)
-                                                    stampBounce.animateTo(
-                                                        targetValue = 1f,
-                                                        animationSpec = spring(
-                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                            stiffness = Spring.StiffnessMedium,
-                                                        ),
-                                                    )
-                                                } else {
-                                                    stampBounce.snapTo(1f)
-                                                }
-                                            }
                                             val selectedScale by animateFloatAsState(
-                                                targetValue = if (isSelected && animEnabled) 1.03f else 1f,
+                                                targetValue = if (isSelected && animEnabled) 1.05f else 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium,
+                                                ),
                                                 label = "scoreStampScale",
                                             )
                                             FilterChip(
@@ -529,7 +550,7 @@ fun EsmFamilReviewAndScoringScreen(
                                                 modifier = Modifier
                                                     .heightIn(min = 48.dp)
                                                     .graphicsLayer {
-                                                        val s = selectedScale * stampBounce.value
+                                                        val s = selectedScale
                                                         scaleX = s
                                                         scaleY = s
                                                     }

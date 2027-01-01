@@ -111,6 +111,8 @@ import com.example.session.SyncedTimerKeys
 import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
@@ -333,6 +335,7 @@ fun CodenamesBoardScreen(
     var clueWordInput by remember { mutableStateOf("") }
     var selectedClueCount by remember { mutableIntStateOf(2) }
     var showClueHistory by remember { mutableStateOf(false) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
     val haptics = rememberTabletopHaptics()
 
     BackHandler { showLeaveDialog = true }
@@ -381,7 +384,8 @@ fun CodenamesBoardScreen(
             return@LaunchedEffect
         }
         if (assassinRevealed && canAnimate) {
-            haptics.accentPulse()
+            haptics.wrongThud()
+            GameSfxSynthesizer.play(GameSfxCue.BLUFF_EXPOSE_STING)
             GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
             assassinVignetteAlpha.snapTo(0.36f)
             assassinVignetteAlpha.animateTo(
@@ -877,6 +881,29 @@ fun CodenamesBoardScreen(
                 onDismiss = { showLeaveDialog = false }
             )
         }
+
+        if (!isMatchFinished) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(start = 10.dp, bottom = 10.dp)
+                    .zIndex(25f)
+            )
+        }
+
+        TabletopEmoteOverlayLayer(
+            localPlayerId = snapshot.localPlayerId,
+            seatOrder = cnState.participants.keys.toList(),
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            topClearance = 56.dp,
+            bottomStripClearance = 58.dp,
+            bottomBubbleClearance = 76.dp
+        )
     }
 }
 
@@ -1328,11 +1355,6 @@ private fun CodenamesFiveByFiveGrid(
                         val keycardHintColor = localKeycard?.colors?.getOrNull(idx)
                         val guessable = canInteractWithBoard &&
                             card.isGuessableFor(cnState.config.mode, cnState.duetClueGiverSide)
-                        val staggerFraction = if (!animationsEnabled || GamePacingConfig.instantForTests) {
-                            1f
-                        } else {
-                            ((boardDealProgress.value - idx * 0.016f) / 0.36f).coerceIn(0f, 1f)
-                        }
                         CodenamesBoardCard(
                             card = card,
                             mode = cnState.config.mode,
@@ -1353,6 +1375,11 @@ private fun CodenamesFiveByFiveGrid(
                                     selectedLift = 4.dp
                                 )
                                 .graphicsLayer {
+                                    val staggerFraction = if (!animationsEnabled || GamePacingConfig.instantForTests) {
+                                        1f
+                                    } else {
+                                        ((boardDealProgress.value - idx * 0.016f) / 0.36f).coerceIn(0f, 1f)
+                                    }
                                     val s = 0.9f + 0.1f * staggerFraction
                                     scaleX = s
                                     scaleY = s
@@ -1390,133 +1417,147 @@ private fun CodenamesBoardCard(
         }
     }
 
-    val textColor = when (revealedEffective) {
-        CodenamesCardColor.RED,
-        CodenamesCardColor.BLUE,
-        CodenamesCardColor.GREEN_AGENT -> Color(0xFFFFFCF7)
-        CodenamesCardColor.NEUTRAL -> CodenamesDossierColors.NeutralInk
-        CodenamesCardColor.ASSASSIN -> Color(0xFFFFECEC)
-        null -> CodenamesDossierColors.ParchmentInk
-    }
-
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animSpeed = LocalGameAnimationSpeed.current
     val effectiveFlipMs = if (GamePacingConfig.instantForTests || !animationsEnabled) 0 else animSpeed.scaleDurationMs(440)
 
-    val tileContent: @Composable () -> Unit = {
-        CodenamesDossierTileSurface(
-            cardIndex = card.index,
-            revealedEffective = revealedEffective,
-            keycardHintColor = if (revealedEffective == null) keycardHintColor else null,
-            isSelected = isSelected,
-            canTap = canTap,
-            palette = palette,
-            minHeight = minHeight,
-            onTap = onTap
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = minHeight)
-                    .padding(horizontal = if (compact) 2.dp else 4.dp, vertical = if (compact) 3.dp else 5.dp)
+    val tileFace: @Composable (displayRevealed: CodenamesCardColor?, displayHint: CodenamesCardColor?) -> Unit =
+        { displayRevealed, displayHint ->
+            val faceTextColor = when (displayRevealed) {
+                CodenamesCardColor.RED,
+                CodenamesCardColor.BLUE,
+                CodenamesCardColor.GREEN_AGENT -> Color(0xFFFFFCF7)
+                CodenamesCardColor.NEUTRAL -> CodenamesDossierColors.NeutralInk
+                CodenamesCardColor.ASSASSIN -> Color(0xFFFFECEC)
+                null -> CodenamesDossierColors.ParchmentInk
+            }
+            CodenamesDossierTileSurface(
+                cardIndex = card.index,
+                revealedEffective = displayRevealed,
+                keycardHintColor = if (displayRevealed == null) displayHint else null,
+                isSelected = isSelected,
+                canTap = canTap,
+                palette = palette,
+                minHeight = minHeight,
+                onTap = onTap
             ) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = minHeight)
+                        .padding(horizontal = if (compact) 2.dp else 4.dp, vertical = if (compact) 3.dp else 5.dp)
                 ) {
-                    Text(
-                        text = card.wordFa,
-                        style = cnTightTextStyle(
-                            MaterialTheme.typography.labelLarge,
-                            fontSize = if (compact) 10.sp else 12.sp,
-                            lineHeight = if (compact) 12.sp else 14.5.sp
-                        ),
-                        fontWeight = if (isSelected || revealedEffective != null) FontWeight.ExtraBold else FontWeight.Bold,
-                        color = textColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                    if (isPendingReveal) {
-                        Text(
-                            text = "...",
-                            style = cnTightTextStyle(MaterialTheme.typography.labelSmall, 9.sp, 10.sp),
-                            color = textColor.copy(alpha = 0.85f)
-                        )
-                    } else if (revealedEffective == CodenamesCardColor.ASSASSIN ||
-                        (keycardHintColor == CodenamesCardColor.ASSASSIN && revealedEffective == null)
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
-                            text = "☠ قاتل",
+                            text = card.wordFa,
                             style = cnTightTextStyle(
-                                MaterialTheme.typography.labelSmall,
-                                fontSize = if (compact) 8.sp else 9.5.sp,
-                                lineHeight = 10.sp
+                                MaterialTheme.typography.labelLarge,
+                                fontSize = if (compact) 10.sp else 12.sp,
+                                lineHeight = if (compact) 12.sp else 14.5.sp
                             ),
-                            fontWeight = FontWeight.Black,
-                            color = CodenamesDossierColors.AssassinCrimson
+                            fontWeight = if (isSelected || displayRevealed != null) FontWeight.ExtraBold else FontWeight.Bold,
+                            color = faceTextColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
+                        if (isPendingReveal) {
+                            Text(
+                                text = "...",
+                                style = cnTightTextStyle(MaterialTheme.typography.labelSmall, 9.sp, 10.sp),
+                                color = faceTextColor.copy(alpha = 0.85f)
+                            )
+                        } else if (displayRevealed == CodenamesCardColor.ASSASSIN ||
+                            (displayHint == CodenamesCardColor.ASSASSIN && displayRevealed == null)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_cn_assassin_skull),
+                                    contentDescription = "قاتل",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(if (compact) 9.dp else 11.dp)
+                                )
+                                Text(
+                                    text = "قاتل",
+                                    style = cnTightTextStyle(
+                                        MaterialTheme.typography.labelSmall,
+                                        fontSize = if (compact) 8.sp else 9.5.sp,
+                                        lineHeight = 10.sp
+                                    ),
+                                    fontWeight = FontWeight.Black,
+                                    color = CodenamesDossierColors.AssassinCrimson
+                                )
+                            }
+                        }
                     }
-                }
 
-                if (card.suggestedByPlayerIds.isNotEmpty() && revealedEffective == null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = CodenamesTablePalette.BrassMid,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .testTag("cn_card_suggest_badge_${card.index}")
-                    ) {
-                        Text(
-                            text = cnBidiIsolate(PersianDigits.format(card.suggestedByPlayerIds.size)),
-                            style = cnTightTextStyle(
-                                MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                lineHeight = 11.sp,
-                                tabularNums = true
-                            ),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = CodenamesTablePalette.WalnutDeep,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-
-                if (mode == CodenamesMode.DUET_COOP &&
-                    revealedEffective == null &&
-                    (card.revealedSideAColor == CodenamesCardColor.NEUTRAL || card.revealedSideBColor == CodenamesCardColor.NEUTRAL)
-                ) {
-                    Row(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        if (card.revealedSideAColor == CodenamesCardColor.NEUTRAL) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(palette.neutralFill, CircleShape)
+                    if (card.suggestedByPlayerIds.isNotEmpty() && displayRevealed == null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = CodenamesTablePalette.BrassMid,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .testTag("cn_card_suggest_badge_${card.index}")
+                        ) {
+                            Text(
+                                text = cnBidiIsolate(PersianDigits.format(card.suggestedByPlayerIds.size)),
+                                style = cnTightTextStyle(
+                                    MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.sp,
+                                    lineHeight = 11.sp,
+                                    tabularNums = true
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CodenamesTablePalette.WalnutDeep,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                             )
                         }
-                        if (card.revealedSideBColor == CodenamesCardColor.NEUTRAL) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(palette.blueAccent, CircleShape)
-                            )
+                    }
+
+                    if (mode == CodenamesMode.DUET_COOP &&
+                        displayRevealed == null &&
+                        (card.revealedSideAColor == CodenamesCardColor.NEUTRAL || card.revealedSideBColor == CodenamesCardColor.NEUTRAL)
+                    ) {
+                        Row(
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            if (card.revealedSideAColor == CodenamesCardColor.NEUTRAL) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(palette.neutralFill, CircleShape)
+                                )
+                            }
+                            if (card.revealedSideBColor == CodenamesCardColor.NEUTRAL) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(palette.blueAccent, CircleShape)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
 
+    // Back face = unrevealed parchment dossier (with spymaster keycard tint if authorized).
+    // Front face = revealed agent/neutral/assassin dossier face.
+    val faceRevealed = revealedEffective ?: CodenamesCardColor.NEUTRAL
     Card3DFlip(
         isFaceUp = revealedEffective != null,
         flipDurationMs = effectiveFlipMs,
         modifier = modifier,
-        backContent = { tileContent() },
-        frontContent = { tileContent() }
+        backContent = { tileFace(null, keycardHintColor) },
+        frontContent = { tileFace(if (revealedEffective != null) faceRevealed else null, keycardHintColor) }
     )
 }
 
@@ -1844,7 +1885,7 @@ private fun CodenamesMatchFinishedCard(
                 }
             }
 
-            cnState.standings.take(4).forEach { st ->
+            cnState.standings.forEach { st ->
                 val name = cnState.participants[st.playerId]?.displayName ?: st.playerId.value
                 val roleTitle = cnState.roleAssignments[st.playerId]?.titleFa ?: ""
                 Surface(

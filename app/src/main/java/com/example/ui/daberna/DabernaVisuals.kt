@@ -33,7 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,10 +61,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import com.example.ui.feedback.rememberTabletopHaptics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1032,11 +1033,11 @@ private fun DabernaCardCell(
 ) {
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animSpeed = LocalGameAnimationSpeed.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberTabletopHaptics()
     val scope = rememberCoroutineScope()
 
-    val chipScale = remember { Animatable(if (isMarked) 1f else 0f) }
-    val shakeX = remember { Animatable(0f) }
+    val chipScale = remember(number) { Animatable(if (isMarked) 1f else 0f) }
+    val shakeX = remember(number) { Animatable(0f) }
 
     LaunchedEffect(isMarked, animationsEnabled, animSpeed) {
         if (isMarked) {
@@ -1101,10 +1102,10 @@ private fun DabernaCardCell(
             }
             .clickable(enabled = canTap) {
                 if (isDrawn) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.lightTap()
                     onValidClick()
                 } else {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.wrongThud()
                     if (!GamePacingConfig.instantForTests && animationsEnabled) {
                         scope.launch {
                             val offsets = listOf(-6f, 6f, -4f, 4f, -2f, 0f)
@@ -1558,11 +1559,11 @@ fun DabernaResultOverlay(
                                 val player = state.playerState(st.playerId)
                                 val name = player?.displayName ?: st.playerId.value
                                 val isLocal = viewerPlayerId == st.playerId
-                                val rankMedal = when (st.rank) {
-                                    1 -> "🥇"
-                                    2 -> "🥈"
-                                    3 -> "🥉"
-                                    else -> "${PersianDigits.format(st.rank)}."
+                                val rankTint = when (st.rank) {
+                                    1 -> Color(0xFFFFD54F)
+                                    2 -> Color(0xFFD6DCE5)
+                                    3 -> Color(0xFFD99A6C)
+                                    else -> Color(0xFFFFF8E7)
                                 }
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1588,14 +1589,28 @@ fun DabernaResultOverlay(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "$rankMedal ${PersianDigits.format(st.rank)}. $name",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (st.rank == 1 || isLocal) FontWeight.Black else FontWeight.SemiBold,
-                                            color = if (st.rank == 1) DabernaPalette.GoldBright else Color(0xFFFFF8E7),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        ) {
+                                            if (st.rank in 1..3) {
+                                                Icon(
+                                                    imageVector = if (st.rank == 1) Icons.Filled.EmojiEvents else Icons.Filled.Star,
+                                                    contentDescription = "رتبه ${PersianDigits.format(st.rank)}",
+                                                    tint = rankTint,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = "${PersianDigits.format(st.rank)}. $name",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (st.rank == 1 || isLocal) FontWeight.Black else FontWeight.SemiBold,
+                                                color = if (st.rank == 1) DabernaPalette.GoldBright else Color(0xFFFFF8E7),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         val prizesCount = player?.prizesWon?.size ?: 0
                                         val rem = player?.closestRemainingToDaberna() ?: 0
                                         Text(

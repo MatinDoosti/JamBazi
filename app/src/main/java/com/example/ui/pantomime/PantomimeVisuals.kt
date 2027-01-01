@@ -7,8 +7,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -533,7 +533,7 @@ internal fun PantomimeCountdownRing(
     }
     val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
     val animSpeed = LocalGameAnimationSpeed.current
-    val pulseScale = if (isUrgent && animationsEnabled) {
+    val pulseScaleState = if (isUrgent && animationsEnabled) {
         val transition = rememberInfiniteTransition(label = "pm_timer_pulse")
         transition.animateFloat(
             initialValue = 1f,
@@ -546,48 +546,56 @@ internal fun PantomimeCountdownRing(
                 repeatMode = RepeatMode.Reverse
             ),
             label = "pm_timer_pulse_scale"
-        ).value
+        )
     } else {
-        1f
+        null
     }
 
     Box(
         modifier = modifier
             .size(ringSize)
             .graphicsLayer {
-                scaleX = pulseScale
-                scaleY = pulseScale
+                val ps = pulseScaleState?.value ?: 1f
+                scaleX = ps
+                scaleY = ps
             }
             .testTag("pantomime_timer_ring"),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(ringSize)) {
-            val strokePx = (ringSize * 0.085f).toPx().coerceAtLeast(5.dp.toPx())
-            val inset = strokePx / 2f
-            val arcSize = Size(size.width - strokePx, size.height - strokePx)
-            drawCircle(
-                color = PantomimeStagePalette.WalnutCardInner.copy(alpha = 0.7f),
-                radius = (size.minDimension - strokePx) / 2f
-            )
-            drawArc(
-                color = Color.White.copy(alpha = 0.14f),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = ringColor,
-                startAngle = -90f,
-                sweepAngle = 360f * fraction,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-        }
+        Spacer(
+            modifier = Modifier
+                .size(ringSize)
+                .drawWithCache {
+                    val strokePx = (ringSize * 0.085f).toPx().coerceAtLeast(5.dp.toPx())
+                    val inset = strokePx / 2f
+                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                    val bgRadius = (size.minDimension - strokePx) / 2f
+                    val strokeStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    val bgColor = PantomimeStagePalette.WalnutCardInner.copy(alpha = 0.7f)
+                    val trackColor = Color.White.copy(alpha = 0.14f)
+                    onDrawBehind {
+                        drawCircle(color = bgColor, radius = bgRadius)
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = strokeStyle
+                        )
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * fraction,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = strokeStyle
+                        )
+                    }
+                }
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = pmBidiIsolate(PersianDigits.format(remainingSec)),

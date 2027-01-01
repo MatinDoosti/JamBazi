@@ -1012,6 +1012,10 @@ fun RoomLobbyScreen(
                         isMafia -> "open_mafia_settings_button"
                         isBluff -> "open_bluff_settings_button"
                         isGolYaPooch -> "open_golyapooch_settings_button"
+                        isDaberna -> "open_daberna_settings_button"
+                        isTrivia -> "open_trivia_settings_button"
+                        isSherYadetNare -> "open_sher_yadet_nare_settings_button"
+                        selectedGameId == com.example.game.pantomime.PantomimeConstants.GAME_ID -> "open_pantomime_settings_button"
                         isSnakesAndLadders -> "open_snakes_and_ladders_settings_button"
                         isDotsAndBoxes -> "open_dots_and_boxes_settings_button"
                         else -> "open_esm_famil_settings_button"
@@ -1024,7 +1028,7 @@ fun RoomLobbyScreen(
                             maxPlayers = maxPlayers,
                             ruleChips = spotlightChips,
                             canEditSettings = canEditSettings,
-                            showRulesButton = !isSherYadetNare,
+                            showRulesButton = true,
                             rulesButtonTestTag = rulesBtnTag,
                             onOpenGameSettings = onOpenGameSettings,
                             onChangeGameClick = if (availableGames.size > 1 && canEditSettings) {

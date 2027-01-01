@@ -153,11 +153,11 @@ internal fun StageSpotlightBackdrop(
 ) {
     val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
     val animationSpeed = LocalGameAnimationSpeed.current
-    val sway: Float
-    val shimmer: Float
+    val swayState: androidx.compose.runtime.State<Float>?
+    val shimmerState: androidx.compose.runtime.State<Float>?
     if (animationsEnabled) {
         val transition = rememberInfiniteTransition(label = "stage_lights")
-        val animatedSway by transition.animateFloat(
+        swayState = transition.animateFloat(
             initialValue = -1f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -169,7 +169,7 @@ internal fun StageSpotlightBackdrop(
             ),
             label = "spotlight_sway"
         )
-        val animatedShimmer by transition.animateFloat(
+        shimmerState = transition.animateFloat(
             initialValue = 0f,
             targetValue = (2f * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -181,11 +181,9 @@ internal fun StageSpotlightBackdrop(
             ),
             label = "bokeh_shimmer"
         )
-        sway = animatedSway
-        shimmer = animatedShimmer
     } else {
-        sway = 0f
-        shimmer = 0.6f
+        swayState = null
+        shimmerState = null
     }
 
     Box(
@@ -197,89 +195,95 @@ internal fun StageSpotlightBackdrop(
                 )
             )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val haloRadius = w * 0.95f
+                    val haloAlpha = if (isPlaying) 0.62f else 0.44f
+                    val magentaAlpha = if (isPlaying) 0.16f else 0.08f
+                    val leftConeBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            VinylTurquoise.copy(alpha = if (isPlaying) 0.16f else 0.08f),
+                            Color.Transparent
+                        ),
+                        endY = h * 0.65f
+                    )
+                    val rightConeBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            VinylGold.copy(alpha = if (isPlaying) 0.17f else 0.08f),
+                            Color.Transparent
+                        ),
+                        endY = h * 0.65f
+                    )
+                    val leftCone = Path()
+                    val rightCone = Path()
+                    val bokehStroke = Stroke(width = 2.dp.toPx())
+                    val bokehSpecs = listOf(
+                        Triple(0.14f, 0.22f, 0.085f) to VinylGold,
+                        Triple(0.86f, 0.19f, 0.07f) to VinylTurquoise,
+                        Triple(0.20f, 0.52f, 0.095f) to StageMagenta,
+                        Triple(0.82f, 0.48f, 0.11f) to StageViolet,
+                        Triple(0.12f, 0.80f, 0.08f) to VinylTurquoise,
+                        Triple(0.88f, 0.78f, 0.09f) to VinylGold
+                    )
 
-            // Overhead radial concert spotlight halo
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        StageSpotlight.copy(alpha = if (isPlaying) 0.62f else 0.44f),
-                        StageMagenta.copy(alpha = if (isPlaying) 0.16f else 0.08f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * (0.5f + sway * 0.08f), h * 0.12f),
-                    radius = w * 0.95f
-                ),
-                center = Offset(w * (0.5f + sway * 0.08f), h * 0.12f),
-                radius = w * 0.95f
-            )
+                    onDrawBehind {
+                        val sway = swayState?.value ?: 0f
+                        val shimmer = shimmerState?.value ?: 0.6f
+                        val haloCenter = Offset(w * (0.5f + sway * 0.08f), h * 0.12f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    StageSpotlight.copy(alpha = haloAlpha),
+                                    StageMagenta.copy(alpha = magentaAlpha),
+                                    Color.Transparent
+                                ),
+                                center = haloCenter,
+                                radius = haloRadius
+                            ),
+                            center = haloCenter,
+                            radius = haloRadius
+                        )
 
-            // Diagonal stage light cones
-            val leftCone = Path().apply {
-                moveTo(w * 0.08f, 0f)
-                lineTo(w * 0.22f, 0f)
-                lineTo(w * (0.52f + sway * 0.09f), h * 0.65f)
-                lineTo(w * (0.20f + sway * 0.09f), h * 0.65f)
-                close()
-            }
-            drawPath(
-                path = leftCone,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        VinylTurquoise.copy(alpha = if (isPlaying) 0.16f else 0.08f),
-                        Color.Transparent
-                    ),
-                    endY = h * 0.65f
-                )
-            )
+                        leftCone.reset()
+                        leftCone.moveTo(w * 0.08f, 0f)
+                        leftCone.lineTo(w * 0.22f, 0f)
+                        leftCone.lineTo(w * (0.52f + sway * 0.09f), h * 0.65f)
+                        leftCone.lineTo(w * (0.20f + sway * 0.09f), h * 0.65f)
+                        leftCone.close()
+                        drawPath(path = leftCone, brush = leftConeBrush)
 
-            val rightCone = Path().apply {
-                moveTo(w * 0.78f, 0f)
-                lineTo(w * 0.92f, 0f)
-                lineTo(w * (0.80f - sway * 0.09f), h * 0.65f)
-                lineTo(w * (0.48f - sway * 0.09f), h * 0.65f)
-                close()
-            }
-            drawPath(
-                path = rightCone,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        VinylGold.copy(alpha = if (isPlaying) 0.17f else 0.08f),
-                        Color.Transparent
-                    ),
-                    endY = h * 0.65f
-                )
-            )
+                        rightCone.reset()
+                        rightCone.moveTo(w * 0.78f, 0f)
+                        rightCone.lineTo(w * 0.92f, 0f)
+                        rightCone.lineTo(w * (0.80f - sway * 0.09f), h * 0.65f)
+                        rightCone.lineTo(w * (0.48f - sway * 0.09f), h * 0.65f)
+                        rightCone.close()
+                        drawPath(path = rightCone, brush = rightConeBrush)
 
-            // Soft glowing bokeh rings
-            val bokehSpecs = listOf(
-                Triple(0.14f, 0.22f, 0.085f) to VinylGold,
-                Triple(0.86f, 0.19f, 0.07f) to VinylTurquoise,
-                Triple(0.20f, 0.52f, 0.095f) to StageMagenta,
-                Triple(0.82f, 0.48f, 0.11f) to StageViolet,
-                Triple(0.12f, 0.80f, 0.08f) to VinylTurquoise,
-                Triple(0.88f, 0.78f, 0.09f) to VinylGold
-            )
-            bokehSpecs.forEachIndexed { idx, (pos, color) ->
-                val pulse = 0.055f + 0.045f * abs(sin(shimmer + idx * 1.1f))
-                val cx = w * pos.first
-                val cy = h * (pos.second + 0.01f * sin(shimmer + idx))
-                val r = w * pos.third
-                drawCircle(
-                    color = color.copy(alpha = pulse),
-                    radius = r,
-                    center = Offset(cx, cy)
-                )
-                drawCircle(
-                    color = color.copy(alpha = pulse * 1.35f),
-                    radius = r * 1.18f,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 2.dp.toPx())
-                )
-            }
-        }
+                        bokehSpecs.forEachIndexed { idx, (pos, color) ->
+                            val pulse = 0.055f + 0.045f * abs(sin(shimmer + idx * 1.1f))
+                            val cx = w * pos.first
+                            val cy = h * (pos.second + 0.01f * sin(shimmer + idx))
+                            val r = w * pos.third
+                            drawCircle(
+                                color = color.copy(alpha = pulse),
+                                radius = r,
+                                center = Offset(cx, cy)
+                            )
+                            drawCircle(
+                                color = color.copy(alpha = pulse * 1.35f),
+                                radius = r * 1.18f,
+                                center = Offset(cx, cy),
+                                style = bokehStroke
+                            )
+                        }
+                    }
+                }
+        )
         content()
     }
 }

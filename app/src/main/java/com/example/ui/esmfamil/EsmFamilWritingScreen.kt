@@ -91,6 +91,8 @@ import com.example.session.SyncedTimerKeys
 import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.feedback.rememberTabletopHaptics
@@ -136,6 +138,7 @@ fun EsmFamilWritingScreen(
 
     var showMenu by remember { mutableStateOf(false) }
     var showRulesModal by remember { mutableStateOf(false) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
 
     val haptics = rememberTabletopHaptics()
     val tabletopAnimationsEnabled = LocalTabletopAnimationsEnabled.current
@@ -173,7 +176,7 @@ fun EsmFamilWritingScreen(
         if (canAnimate && !isLockedCollecting && remainingSec != null && remainingSec in 1..5 && !urgentTriggeredForRound) {
             urgentTriggeredForRound = true
             haptics.accentPulse()
-            GameSfxSynthesizer.play(GameSfxCue.CHESS_CHECK)
+            GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_URGENT)
         }
     }
     LaunchedEffect(isLockedCollecting, canAnimate) {
@@ -393,8 +396,8 @@ fun EsmFamilWritingScreen(
                         BeveledGameButton(
                             text = stopBtnLabel,
                             onClick = {
-                                haptics.accentPulse()
-                                GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                                haptics.slapImpact()
+                                GameSfxSynthesizer.play(GameSfxCue.SLAP_THUD)
                                 onPressStop()
                             },
                             enabled = inputsEnabled,
@@ -732,6 +735,26 @@ fun EsmFamilWritingScreen(
             if (showRulesModal) {
                 EsmFamilRulesModal(onDismiss = { showRulesModal = false })
             }
+
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 10.dp, bottom = 68.dp)
+                    .zIndex(29f)
+            )
+
+            TabletopEmoteOverlayLayer(
+                localPlayerId = snapshot.localPlayerId,
+                seatOrder = esmState.activePlayerIds.toList(),
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                topClearance = 56.dp,
+                bottomStripClearance = 104.dp,
+                bottomBubbleClearance = 118.dp
+            )
         }
     }
 }

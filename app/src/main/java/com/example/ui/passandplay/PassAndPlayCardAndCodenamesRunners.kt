@@ -196,8 +196,7 @@ internal class PassAndPlayCodenamesRunner(
             val conflict = cn.cards.firstOrNull { card ->
                 if (card.isRevealedClassic) false else {
                     val normCard = PersianWordNormalizer.normalize(card.wordFa)
-                    normCard.isNotEmpty() &&
-                        (normClue == normCard || normClue.contains(normCard) || normCard.contains(normClue))
+                    CodenamesStateMachine.isClueViolatingBoardWord(normClue, normCard)
                 }
             }
             if (conflict != null) {

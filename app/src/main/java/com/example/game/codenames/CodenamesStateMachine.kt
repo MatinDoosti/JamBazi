@@ -447,7 +447,7 @@ class CodenamesStateMachine(
             if (exactOrComponent) {
                 true
             } else {
-                // Only reject substring containment when the shorter term is >= 3 chars (prevents false hits like "آب" vs "آبی").
+                // Only reject substring containment when the shorter term is >= 4 chars (prevents false hits like "آب" vs "آبی").
                 val shorter = minOf(normClue.length, normCard.length)
                 shorter >= 4 && (normClue.contains(normCard) || normCard.contains(normClue))
             }
@@ -1023,6 +1023,22 @@ class CodenamesStateMachine(
     }
 
     companion object {
+        fun isClueViolatingBoardWord(normClue: String, normCard: String): Boolean {
+            if (normCard.isEmpty() || normClue.isEmpty()) return false
+            return if (normClue.length < 3 || normCard.length < 3) {
+                normClue == normCard
+            } else {
+                val clueParts = normCard.split(' ')
+                val exactOrComponent = normClue == normCard || normClue in clueParts
+                if (exactOrComponent) {
+                    true
+                } else {
+                    val shorter = minOf(normClue.length, normCard.length)
+                    shorter >= 4 && (normClue.contains(normCard) || normCard.contains(normClue))
+                }
+            }
+        }
+
         private fun buildDeterministicMatchId(seed: ByteArray): String {
             val hex = seed.take(8).joinToString("") { "%02x".format(it) }
             return "cn-$hex"

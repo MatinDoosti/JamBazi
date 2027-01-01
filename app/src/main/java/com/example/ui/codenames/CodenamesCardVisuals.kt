@@ -1,21 +1,22 @@
 package com.example.ui.codenames
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -97,293 +98,278 @@ internal fun CodenamesDossierTileSurface(
             .clickable(enabled = canTap, role = Role.Button, onClick = onTap)
             .testTag("cn_card_$cardIndex")
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val cr = 10.dp.toPx()
-            val w = size.width
-            val h = size.height
-            val clipRounded = Path().apply {
-                addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
-                        left = 0f,
-                        top = 0f,
-                        right = w,
-                        bottom = h,
-                        cornerRadius = CornerRadius(cr, cr)
-                    )
-                )
-            }
-
-            when (revealedEffective) {
-                CodenamesCardColor.RED,
-                CodenamesCardColor.BLUE,
-                CodenamesCardColor.GREEN_AGENT -> {
-                    val (topCol, botCol) = when (revealedEffective) {
-                        CodenamesCardColor.RED -> CodenamesDossierColors.RedTop to CodenamesDossierColors.RedBottom
-                        CodenamesCardColor.BLUE -> CodenamesDossierColors.BlueTop to CodenamesDossierColors.BlueBottom
-                        else -> CodenamesDossierColors.GreenTop to CodenamesDossierColors.GreenBottom
-                    }
-                    clipPath(clipRounded) {
-                        drawRect(
-                            brush = Brush.verticalGradient(colors = listOf(topCol, botCol))
-                        )
-                        // خطوط مورب واترمارک ظریف روی کارت مأمور
-                        val stripeStep = 10.dp.toPx()
-                        var x = -h
-                        while (x < w + h) {
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.08f),
-                                start = Offset(x, h),
-                                end = Offset(x + h * 0.72f, 0f),
-                                strokeWidth = 2.dp.toPx()
+        Spacer(
+            modifier = Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    val cr = 10.dp.toPx()
+                    val w = size.width
+                    val h = size.height
+                    val clipRounded = Path().apply {
+                        addRoundRect(
+                            androidx.compose.ui.geometry.RoundRect(
+                                left = 0f,
+                                top = 0f,
+                                right = w,
+                                bottom = h,
+                                cornerRadius = CornerRadius(cr, cr)
                             )
-                            x += stripeStep
-                        }
-                        // نشان کوچک ستاره/سپر در گوشه پایین-چپ
-                        drawTinyStarEmblem(
-                            center = Offset(10.dp.toPx(), h - 10.dp.toPx()),
-                            outerR = 4.5.dp.toPx(),
-                            color = Color.White.copy(alpha = 0.55f)
                         )
                     }
-                    // کادر دوخطی سفید
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.65f),
-                        topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
-                        size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
-                        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-                        style = Stroke(width = 0.9.dp.toPx())
-                    )
-                    drawRoundRect(
-                        color = botCol,
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = 1.4.dp.toPx())
-                    )
-                }
+                    val agentGradient = when (revealedEffective) {
+                        CodenamesCardColor.RED -> Brush.verticalGradient(
+                            colors = listOf(CodenamesDossierColors.RedTop, CodenamesDossierColors.RedBottom)
+                        )
+                        CodenamesCardColor.BLUE -> Brush.verticalGradient(
+                            colors = listOf(CodenamesDossierColors.BlueTop, CodenamesDossierColors.BlueBottom)
+                        )
+                        CodenamesCardColor.GREEN_AGENT -> Brush.verticalGradient(
+                            colors = listOf(CodenamesDossierColors.GreenTop, CodenamesDossierColors.GreenBottom)
+                        )
+                        CodenamesCardColor.NEUTRAL -> Brush.verticalGradient(
+                            colors = listOf(CodenamesDossierColors.NeutralTop, CodenamesDossierColors.NeutralBottom)
+                        )
+                        CodenamesCardColor.ASSASSIN -> Brush.verticalGradient(
+                            colors = listOf(CodenamesDossierColors.AssassinTop, CodenamesDossierColors.AssassinBottom)
+                        )
+                        null -> Brush.verticalGradient(
+                            colors = listOf(
+                                CodenamesDossierColors.ParchmentTop,
+                                CodenamesDossierColors.ParchmentMid,
+                                CodenamesDossierColors.ParchmentBottom
+                            )
+                        )
+                    }
+                    val tabH = 7.dp.toPx()
+                    val tabW = w * 0.44f
+                    val tabPath = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(w - tabW - 6.dp.toPx(), 0f)
+                        lineTo(w - tabW, tabH)
+                        lineTo(w, tabH)
+                        lineTo(w, 0f)
+                        close()
+                    }
+                    val cornerSize = 11.dp.toPx()
+                    val topRightTab = Path().apply {
+                        moveTo(w - cornerSize, 0f)
+                        lineTo(w, 0f)
+                        lineTo(w, cornerSize)
+                        close()
+                    }
+                    val bottomLeftTab = Path().apply {
+                        moveTo(0f, h - cornerSize)
+                        lineTo(0f, h)
+                        lineTo(cornerSize, h)
+                        close()
+                    }
 
-                CodenamesCardColor.NEUTRAL -> {
-                    clipPath(clipRounded) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    CodenamesDossierColors.NeutralTop,
-                                    CodenamesDossierColors.NeutralBottom
+                    onDrawBehind {
+                        when (revealedEffective) {
+                            CodenamesCardColor.RED,
+                            CodenamesCardColor.BLUE,
+                            CodenamesCardColor.GREEN_AGENT -> {
+                                val botCol = when (revealedEffective) {
+                                    CodenamesCardColor.RED -> CodenamesDossierColors.RedBottom
+                                    CodenamesCardColor.BLUE -> CodenamesDossierColors.BlueBottom
+                                    else -> CodenamesDossierColors.GreenBottom
+                                }
+                                clipPath(clipRounded) {
+                                    drawRect(brush = agentGradient)
+                                    val stripeStep = 10.dp.toPx()
+                                    var x = -h
+                                    while (x < w + h) {
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.08f),
+                                            start = Offset(x, h),
+                                            end = Offset(x + h * 0.72f, 0f),
+                                            strokeWidth = 2.dp.toPx()
+                                        )
+                                        x += stripeStep
+                                    }
+                                    drawTinyStarEmblem(
+                                        center = Offset(10.dp.toPx(), h - 10.dp.toPx()),
+                                        outerR = 4.5.dp.toPx(),
+                                        color = Color.White.copy(alpha = 0.55f)
+                                    )
+                                }
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
+                                    size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
+                                    cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+                                    style = Stroke(width = 0.9.dp.toPx())
                                 )
-                            )
-                        )
-                        // مهر دایره‌ای شهروند بی‌طرف در گوشه
-                        val sealCenter = Offset(w - 9.dp.toPx(), h - 8.dp.toPx())
-                        drawCircle(
-                            color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.14f),
-                            radius = 12.dp.toPx(),
-                            center = sealCenter,
-                            style = Stroke(width = 1.4.dp.toPx())
-                        )
-                        drawCircle(
-                            color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.10f),
-                            radius = 8.dp.toPx(),
-                            center = sealCenter,
-                            style = Stroke(width = 0.9.dp.toPx())
-                        )
-                    }
-                    drawRoundRect(
-                        color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.28f),
-                        topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
-                        size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
-                        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-                        style = Stroke(width = 0.8.dp.toPx())
-                    )
-                    drawRoundRect(
-                        color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.35f),
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                }
-
-                CodenamesCardColor.ASSASSIN -> {
-                    clipPath(clipRounded) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    CodenamesDossierColors.AssassinTop,
-                                    CodenamesDossierColors.AssassinBottom
+                                drawRoundRect(
+                                    color = botCol,
+                                    cornerRadius = CornerRadius(cr, cr),
+                                    style = Stroke(width = 1.4.dp.toPx())
                                 )
-                            )
-                        )
-                        // نوارهای خطر قرمز در دو گوشه
-                        drawLine(
-                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.35f),
-                            start = Offset(0f, 12.dp.toPx()),
-                            end = Offset(12.dp.toPx(), 0f),
-                            strokeWidth = 3.dp.toPx()
-                        )
-                        drawLine(
-                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.35f),
-                            start = Offset(w - 12.dp.toPx(), h),
-                            end = Offset(w, h - 12.dp.toPx()),
-                            strokeWidth = 3.dp.toPx()
-                        )
-                        // نشان جمجمه محو برای کارت قاتل
-                        val skCx = w - 12.dp.toPx()
-                        val skCy = h - 13.dp.toPx()
-                        val skR = 5.5.dp.toPx()
-                        drawCircle(
-                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.24f),
-                            radius = skR,
-                            center = Offset(skCx, skCy - 1.dp.toPx())
-                        )
-                        drawRoundRect(
-                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.24f),
-                            topLeft = Offset(skCx - skR * 0.58f, skCy + skR * 0.2f),
-                            size = Size(skR * 1.16f, skR * 0.65f),
-                            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
-                        )
-                        drawCircle(
-                            color = CodenamesDossierColors.AssassinBottom,
-                            radius = 1.3.dp.toPx(),
-                            center = Offset(skCx - 2.dp.toPx(), skCy - 1.2.dp.toPx())
-                        )
-                        drawCircle(
-                            color = CodenamesDossierColors.AssassinBottom,
-                            radius = 1.3.dp.toPx(),
-                            center = Offset(skCx + 2.dp.toPx(), skCy - 1.2.dp.toPx())
-                        )
-                        // علامت ضربدر کوچک قرمز
-                        val cx = 9.5.dp.toPx()
-                        val cy = 9.5.dp.toPx()
-                        val r = 3.dp.toPx()
-                        drawLine(
-                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.85f),
-                            start = Offset(cx - r, cy - r),
-                            end = Offset(cx + r, cy + r),
-                            strokeWidth = 1.4.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.85f),
-                            start = Offset(cx + r, cy - r),
-                            end = Offset(cx - r, cy + r),
-                            strokeWidth = 1.4.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                    drawRoundRect(
-                        color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.65f),
-                        topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
-                        size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
-                        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-                        style = Stroke(width = 0.9.dp.toPx())
-                    )
-                    drawRoundRect(
-                        color = CodenamesDossierColors.AssassinCrimson,
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = 1.8.dp.toPx())
-                    )
-                }
-
-                null -> {
-                    clipPath(clipRounded) {
-                        // پوشه‌ی کرم اسنادی
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    CodenamesDossierColors.ParchmentTop,
-                                    CodenamesDossierColors.ParchmentMid,
-                                    CodenamesDossierColors.ParchmentBottom
-                                )
-                            )
-                        )
-                        // زبانه‌ی بالای پوشه (top dossier tab silhouette)
-                        val tabH = 7.dp.toPx()
-                        val tabW = w * 0.44f
-                        val tabPath = Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(w - tabW - 6.dp.toPx(), 0f)
-                            lineTo(w - tabW, tabH)
-                            lineTo(w, tabH)
-                            lineTo(w, 0f)
-                            close()
-                        }
-                        drawPath(
-                            path = tabPath,
-                            color = hintColor?.copy(alpha = 0.28f)
-                                ?: CodenamesDossierColors.ParchmentTab.copy(alpha = 0.9f)
-                        )
-                        // خط‌چین ظریف زیر زبانه
-                        drawLine(
-                            color = hintColor?.copy(alpha = 0.55f)
-                                ?: CodenamesDossierColors.ParchmentInnerLine,
-                            start = Offset(4.dp.toPx(), tabH),
-                            end = Offset(w - 4.dp.toPx(), tabH),
-                            strokeWidth = 0.75.dp.toPx()
-                        )
-
-                        // تب‌های رنگی گوشه و نشان هندسی برای نمای سرگروه (مناسب افراد کوررنگ، بدون پوشاندن کلمه)
-                        if (hintColor != null && keycardHintColor != null) {
-                            val cornerSize = 11.dp.toPx()
-                            val topRightTab = Path().apply {
-                                moveTo(w - cornerSize, 0f)
-                                lineTo(w, 0f)
-                                lineTo(w, cornerSize)
-                                close()
                             }
-                            drawPath(topRightTab, color = hintColor)
 
-                            val bottomLeftTab = Path().apply {
-                                moveTo(0f, h - cornerSize)
-                                lineTo(0f, h)
-                                lineTo(cornerSize, h)
-                                close()
+                            CodenamesCardColor.NEUTRAL -> {
+                                clipPath(clipRounded) {
+                                    drawRect(brush = agentGradient)
+                                    val sealCenter = Offset(w - 9.dp.toPx(), h - 8.dp.toPx())
+                                    drawCircle(
+                                        color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.14f),
+                                        radius = 12.dp.toPx(),
+                                        center = sealCenter,
+                                        style = Stroke(width = 1.4.dp.toPx())
+                                    )
+                                    drawCircle(
+                                        color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.10f),
+                                        radius = 8.dp.toPx(),
+                                        center = sealCenter,
+                                        style = Stroke(width = 0.9.dp.toPx())
+                                    )
+                                }
+                                drawRoundRect(
+                                    color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.28f),
+                                    topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
+                                    size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
+                                    cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+                                    style = Stroke(width = 0.8.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = CodenamesDossierColors.NeutralInk.copy(alpha = 0.35f),
+                                    cornerRadius = CornerRadius(cr, cr),
+                                    style = Stroke(width = 1.2.dp.toPx())
+                                )
                             }
-                            drawPath(bottomLeftTab, color = hintColor.copy(alpha = 0.88f))
 
-                            drawRect(color = hintColor.copy(alpha = 0.14f))
+                            CodenamesCardColor.ASSASSIN -> {
+                                clipPath(clipRounded) {
+                                    drawRect(brush = agentGradient)
+                                    drawLine(
+                                        color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.35f),
+                                        start = Offset(0f, 12.dp.toPx()),
+                                        end = Offset(12.dp.toPx(), 0f),
+                                        strokeWidth = 3.dp.toPx()
+                                    )
+                                    drawLine(
+                                        color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.35f),
+                                        start = Offset(w - 12.dp.toPx(), h),
+                                        end = Offset(w, h - 12.dp.toPx()),
+                                        strokeWidth = 3.dp.toPx()
+                                    )
+                                    val skCx = w - 12.dp.toPx()
+                                    val skCy = h - 13.dp.toPx()
+                                    val skR = 5.5.dp.toPx()
+                                    drawCircle(
+                                        color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.24f),
+                                        radius = skR,
+                                        center = Offset(skCx, skCy - 1.dp.toPx())
+                                    )
+                                    drawRoundRect(
+                                        color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.24f),
+                                        topLeft = Offset(skCx - skR * 0.58f, skCy + skR * 0.2f),
+                                        size = Size(skR * 1.16f, skR * 0.65f),
+                                        cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                                    )
+                                    drawCircle(
+                                        color = CodenamesDossierColors.AssassinBottom,
+                                        radius = 1.3.dp.toPx(),
+                                        center = Offset(skCx - 2.dp.toPx(), skCy - 1.2.dp.toPx())
+                                    )
+                                    drawCircle(
+                                        color = CodenamesDossierColors.AssassinBottom,
+                                        radius = 1.3.dp.toPx(),
+                                        center = Offset(skCx + 2.dp.toPx(), skCy - 1.2.dp.toPx())
+                                    )
+                                    val cx = 9.5.dp.toPx()
+                                    val cy = 9.5.dp.toPx()
+                                    val r = 3.dp.toPx()
+                                    drawLine(
+                                        color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.85f),
+                                        start = Offset(cx - r, cy - r),
+                                        end = Offset(cx + r, cy + r),
+                                        strokeWidth = 1.4.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                    drawLine(
+                                        color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.85f),
+                                        start = Offset(cx + r, cy - r),
+                                        end = Offset(cx - r, cy + r),
+                                        strokeWidth = 1.4.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                                drawRoundRect(
+                                    color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.65f),
+                                    topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
+                                    size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
+                                    cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+                                    style = Stroke(width = 0.9.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = CodenamesDossierColors.AssassinCrimson,
+                                    cornerRadius = CornerRadius(cr, cr),
+                                    style = Stroke(width = 1.8.dp.toPx())
+                                )
+                            }
 
-                            // نشان هندسی کوچک در گوشه بالا-چپ
-                            drawKeycardGeometricEmblem(
-                                colorType = keycardHintColor,
-                                center = Offset(7.5.dp.toPx(), 7.5.dp.toPx()),
-                                radius = 3.4.dp.toPx(),
-                                tint = hintColor
-                            )
-                        } else {
-                            // نقطه‌ی منگنه برنجی ظریف در گوشه پوشه مامور
-                            drawCircle(
-                                color = CodenamesDossierColors.ParchmentBorder.copy(alpha = 0.5f),
-                                radius = 1.5.dp.toPx(),
-                                center = Offset(6.5.dp.toPx(), 6.5.dp.toPx())
-                            )
+                            null -> {
+                                clipPath(clipRounded) {
+                                    drawRect(brush = agentGradient)
+                                    drawPath(
+                                        path = tabPath,
+                                        color = hintColor?.copy(alpha = 0.28f)
+                                            ?: CodenamesDossierColors.ParchmentTab.copy(alpha = 0.9f)
+                                    )
+                                    drawLine(
+                                        color = hintColor?.copy(alpha = 0.55f)
+                                            ?: CodenamesDossierColors.ParchmentInnerLine,
+                                        start = Offset(4.dp.toPx(), tabH),
+                                        end = Offset(w - 4.dp.toPx(), tabH),
+                                        strokeWidth = 0.75.dp.toPx()
+                                    )
+                                    if (hintColor != null && keycardHintColor != null) {
+                                        drawPath(topRightTab, color = hintColor)
+                                        drawPath(bottomLeftTab, color = hintColor.copy(alpha = 0.88f))
+                                        drawRect(color = hintColor.copy(alpha = 0.14f))
+                                        drawKeycardGeometricEmblem(
+                                            colorType = keycardHintColor,
+                                            center = Offset(7.5.dp.toPx(), 7.5.dp.toPx()),
+                                            radius = 3.4.dp.toPx(),
+                                            tint = hintColor
+                                        )
+                                    } else {
+                                        drawCircle(
+                                            color = CodenamesDossierColors.ParchmentBorder.copy(alpha = 0.5f),
+                                            radius = 1.5.dp.toPx(),
+                                            center = Offset(6.5.dp.toPx(), 6.5.dp.toPx())
+                                        )
+                                    }
+                                }
+                                drawRoundRect(
+                                    color = hintColor?.copy(alpha = 0.45f)
+                                        ?: CodenamesDossierColors.ParchmentInnerLine,
+                                    topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
+                                    size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
+                                    cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+                                    style = Stroke(width = 0.8.dp.toPx())
+                                )
+                                val outerColor = when {
+                                    isSelected -> selectedBorder
+                                    hintColor != null -> hintColor
+                                    else -> CodenamesDossierColors.ParchmentBorder
+                                }
+                                val outerStroke = when {
+                                    isSelected -> 2.5.dp.toPx()
+                                    hintColor != null -> 2.dp.toPx()
+                                    else -> 1.1.dp.toPx()
+                                }
+                                drawRoundRect(
+                                    color = outerColor,
+                                    cornerRadius = CornerRadius(cr, cr),
+                                    style = Stroke(width = outerStroke)
+                                )
+                            }
                         }
                     }
-
-                    // کادر داخلی دوخطی
-                    drawRoundRect(
-                        color = hintColor?.copy(alpha = 0.45f)
-                            ?: CodenamesDossierColors.ParchmentInnerLine,
-                        topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
-                        size = Size(w - 6.dp.toPx(), h - 6.dp.toPx()),
-                        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-                        style = Stroke(width = 0.8.dp.toPx())
-                    )
-
-                    // کادر بیرونی
-                    val outerColor = when {
-                        isSelected -> selectedBorder
-                        hintColor != null -> hintColor
-                        else -> CodenamesDossierColors.ParchmentBorder
-                    }
-                    val outerStroke = when {
-                        isSelected -> 2.5.dp.toPx()
-                        hintColor != null -> 2.dp.toPx()
-                        else -> 1.1.dp.toPx()
-                    }
-                    drawRoundRect(
-                        color = outerColor,
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = outerStroke)
-                    )
                 }
-            }
-        }
+        )
 
         // CRITICAL: Sculpted role crest sprites render EXCLUSIVELY on publicly revealed cards!
         val revealedCrestRes: Int? = when (revealedEffective) {

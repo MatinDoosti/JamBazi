@@ -550,7 +550,10 @@ class EsmFamilStateMachine(
         if (cmd.actorPlayerId !in current.activePlayerIds) {
             return current to GameTransitionOutcome.Rejected("ACTOR_NOT_ACTIVE")
         }
+        val hostStillActive = context.humanHostPlayerId != null &&
+            context.humanHostPlayerId in current.activePlayerIds
         if (context.governanceMode == RoomGovernanceMode.PLAYER_HOST &&
+            hostStillActive &&
             context.humanHostPlayerId != cmd.actorPlayerId
         ) {
             return current to GameTransitionOutcome.Rejected("ONLY_HUMAN_HOST_CAN_EDIT_SCORES")

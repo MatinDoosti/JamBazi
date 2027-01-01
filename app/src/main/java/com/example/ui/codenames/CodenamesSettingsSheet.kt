@@ -60,14 +60,59 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.example.core.gameapi.BuiltInGamePreset
 import com.example.core.gameapi.ConfigValidationResult
+import com.example.core.gameapi.GamePresetTier
 import com.example.core.util.PersianDigits
 import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesConstants
 import com.example.game.codenames.CodenamesMode
 import com.example.game.codenames.CodenamesWordCatalog
 import com.example.game.esmfamil.PersianWordNormalizer
+import com.example.ui.components.GameConfigPresetsCard
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.session.ErrorMessageCard
+
+internal val CODENAMES_BUILT_IN_PRESETS: List<BuiltInGamePreset> = listOf(
+    BuiltInGamePreset(
+        tier = GamePresetTier.QUICK,
+        labelFa = "سریع",
+        hintFa = "کلاسیک تیمی با تایمر ۶۰ ثانیه‌ای برای تصمیم‌های فوری و پرتنش",
+        configOverrides = mapOf(
+            CodenamesConstants.KEY_MODE to CodenamesMode.CLASSIC_TEAMS.wireCode,
+            CodenamesConstants.KEY_TURN_TIMER_SEC to "60",
+            CodenamesConstants.KEY_ENFORCE_CLUE_CHECK to "true"
+        )
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.CLASSIC,
+        labelFa = "کلاسیک",
+        hintFa = "کلاسیک تیمی بدون محدودیت زمان با بررسی استاندارد هم‌ریشگی سرنخ",
+        configOverrides = mapOf(
+            CodenamesConstants.KEY_MODE to CodenamesMode.CLASSIC_TEAMS.wireCode,
+            CodenamesConstants.KEY_TURN_TIMER_SEC to "0",
+            CodenamesConstants.KEY_ENFORCE_CLUE_CHECK to "true"
+        )
+    ),
+    BuiltInGamePreset(
+        tier = GamePresetTier.PRO,
+        labelFa = "دوئت حرفه‌ای",
+        hintFa = "همکاری ۲ تا ۴ نفره (دوئت) با ۷ ژتون محدود و تایمر ۹۰ ثانیه",
+        configOverrides = mapOf(
+            CodenamesConstants.KEY_MODE to CodenamesMode.DUET_COOP.wireCode,
+            CodenamesConstants.KEY_TURN_TIMER_SEC to "90",
+            CodenamesConstants.KEY_DUET_TIMER_TOKENS to "7",
+            CodenamesConstants.KEY_ENFORCE_CLUE_CHECK to "true"
+        )
+    )
+)
+
+internal fun CodenamesConfig.matchingBuiltInTier(): GamePresetTier? = when {
+    mode == CodenamesMode.CLASSIC_TEAMS && turnTimerSeconds == 60 && enforceBoardWordClueCheck -> GamePresetTier.QUICK
+    mode == CodenamesMode.CLASSIC_TEAMS && turnTimerSeconds == 0 && enforceBoardWordClueCheck -> GamePresetTier.CLASSIC
+    mode == CodenamesMode.DUET_COOP && turnTimerSeconds == 90 && duetTimerTokens == 7 && enforceBoardWordClueCheck -> GamePresetTier.PRO
+    else -> null
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -82,6 +127,7 @@ fun CodenamesSettingsSheet(
     BackHandler(onBack = onDismiss)
 
     val initialPlayers = playerCountForValidation.coerceAtLeast(CodenamesConstants.MIN_PLAYERS)
+    val haptics = rememberTabletopHaptics()
     var config by remember(initialConfig, initialPlayers) {
         mutableStateOf(
             initialConfig.copy(
@@ -147,6 +193,25 @@ fun CodenamesSettingsSheet(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item(key = "built_in_presets") {
+                    GameConfigPresetsCard(
+                        presets = emptyList(),
+                        builtInPresets = CODENAMES_BUILT_IN_PRESETS,
+                        selectedBuiltInTier = config.matchingBuiltInTier(),
+                        onApplyBuiltInPreset = { preset ->
+                            haptics.lightTap()
+                            CodenamesConfig.fromRawConfigMap(preset.configOverrides).onSuccess { loaded ->
+                                config = loaded.copy(
+                                    isAutoMode = false,
+                                    customWords = config.customWords
+                                )
+                            }
+                        },
+                        onApplyPreset = {},
+                        onSavePreset = {},
+                        onDeletePreset = {}
+                    )
+                }
                 if (presetsSection != null) {
                     item(key = "presets_section") {
                         presetsSection(config.toRawConfigMap()) { entries ->

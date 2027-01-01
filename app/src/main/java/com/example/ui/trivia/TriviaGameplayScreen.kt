@@ -57,6 +57,8 @@ import com.example.game.trivia.TriviaPlayMode
 import com.example.game.trivia.TriviaQuestion
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
@@ -109,10 +111,13 @@ fun TriviaGameplayScreen(
     val effectiveTotalSeconds = state.effectiveTimerSecondsFor(actingPlayerId)
     val questionKey = "${state.currentQuestionIndex}:${state.currentQuestion?.id.orEmpty()}"
 
-    var elapsedMs by remember(questionKey) { mutableLongStateOf(0L) }
-    var remainingSeconds by remember(questionKey, effectiveTotalSeconds) {
-        mutableIntStateOf((effectiveTotalSeconds - (elapsedMs / 1000L).toInt()).coerceAtLeast(0))
+    var questionStartMonoMs by remember(questionKey) {
+        mutableLongStateOf(triviaMonotonicNowMs())
     }
+    var remainingSeconds by remember(questionKey, effectiveTotalSeconds) {
+        mutableIntStateOf(effectiveTotalSeconds.coerceAtLeast(0))
+    }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
     var cardFaceUp by remember(questionKey) {
         mutableStateOf(GamePacingConfig.instantForTests || !animationsEnabled)
     }
@@ -156,20 +161,22 @@ fun TriviaGameplayScreen(
     LaunchedEffect(questionKey, state.phase, effectiveTotalSeconds, myAnswer != null) {
         if (state.phase != TriviaPhase.QUESTION_ACTIVE || state.currentQuestion == null) return@LaunchedEffect
         if (GamePacingConfig.instantForTests) return@LaunchedEffect
-        val startElapsed = elapsedMs
-        val startWall = System.currentTimeMillis()
         while (true) {
-            val totalElapsed = startElapsed + (System.currentTimeMillis() - startWall)
-            elapsedMs = totalElapsed
+            val totalElapsed = (triviaMonotonicNowMs() - questionStartMonoMs).coerceAtLeast(0L)
             val rem = (effectiveTotalSeconds - (totalElapsed / 1000L).toInt()).coerceAtLeast(0)
-            remainingSeconds = rem
+            if (rem != remainingSeconds) {
+                remainingSeconds = rem
+                if (rem in 1..5 && myAnswer == null) {
+                    GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_URGENT)
+                }
+            }
             if (rem <= 0) {
                 if (myAnswer == null) {
                     onTimeout(state.currentQuestionIndex)
                 }
                 break
             }
-            delay(180L)
+            delay(250L)
         }
     }
 
@@ -179,11 +186,11 @@ fun TriviaGameplayScreen(
             val viewerAns = actingPlayerId?.let { reveal.answersByPlayer[it] }
             if (viewerAns != null) {
                 if (viewerAns.isCorrect) {
+                    val currentStreak = actingPlayer?.currentStreak ?: 0
                     popupText = "${tvBidiIsolate("+${PersianDigits.format(viewerAns.pointsAwarded)}")} امتیاز!"
                     popupPositive = true
                     popupTrigger++
                     if (!GamePacingConfig.instantForTests && animationsEnabled) {
-                        val currentStreak = actingPlayer?.currentStreak ?: 0
                         val bannerMsg = when {
                             currentStreak >= 3 -> "سری پاسخ درست!"
                             state.isDoublePointsQuestion -> "امتیاز دوبرابر!"
@@ -191,14 +198,16 @@ fun TriviaGameplayScreen(
                         }
                         ceremonyBanner = (++ceremonyCounter) to bannerMsg
                     }
-                    haptics.accentPulse()
-                    GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+                    haptics.celebrationBurst()
+                    GameSfxSynthesizer.play(
+                        if (currentStreak >= 2) GameSfxCue.STREAK_UP else GameSfxCue.GUESS_CORRECT_DING
+                    )
                 } else {
                     popupText = if (viewerAns.optionIndex == -1) "زمان تمام شد!" else "اشتباه!"
                     popupPositive = false
                     popupTrigger++
-                    haptics.accentPulse()
-                    GameSfxSynthesizer.play(GameSfxCue.COIN_PAY)
+                    haptics.wrongThud()
+                    GameSfxSynthesizer.play(GameSfxCue.WRONG_BUZZ)
                     if (!GamePacingConfig.instantForTests && animationsEnabled) {
                         shakeProgress.snapTo(0f)
                         shakeProgress.animateTo(
@@ -408,7 +417,11 @@ fun TriviaGameplayScreen(
                                             onSelectOption = { idx ->
                                                 haptics.lightTap()
                                                 GameSfxSynthesizer.play(GameSfxCue.BUTTON_TAP)
-                                                onSubmitAnswer(state.currentQuestionIndex, idx, elapsedMs)
+                                                onSubmitAnswer(
+                                            state.currentQuestionIndex,
+                                            idx,
+                                            (triviaMonotonicNowMs() - questionStartMonoMs).coerceAtLeast(0L)
+                                        )
                                             }
                                         )
 
@@ -494,7 +507,11 @@ fun TriviaGameplayScreen(
                                         onSelectOption = { idx ->
                                             haptics.lightTap()
                                             GameSfxSynthesizer.play(GameSfxCue.BUTTON_TAP)
-                                            onSubmitAnswer(state.currentQuestionIndex, idx, elapsedMs)
+                                            onSubmitAnswer(
+                                            state.currentQuestionIndex,
+                                            idx,
+                                            (triviaMonotonicNowMs() - questionStartMonoMs).coerceAtLeast(0L)
+                                        )
                                         }
                                     )
                                 } else {
@@ -515,7 +532,11 @@ fun TriviaGameplayScreen(
                                                 onClick = {
                                                     haptics.lightTap()
                                                     GameSfxSynthesizer.play(GameSfxCue.BUTTON_TAP)
-                                                    onSubmitAnswer(state.currentQuestionIndex, idx, elapsedMs)
+                                                    onSubmitAnswer(
+                                            state.currentQuestionIndex,
+                                            idx,
+                                            (triviaMonotonicNowMs() - questionStartMonoMs).coerceAtLeast(0L)
+                                        )
                                                 }
                                             )
                                         }
@@ -602,8 +623,38 @@ fun TriviaGameplayScreen(
                     animationsEnabled &&
                     !GamePacingConfig.instantForTests
             )
+
+            if (state.phase != TriviaPhase.MATCH_FINISHED) {
+                TabletopEmoteTriggerButton(
+                    isOpen = isEmoteStripOpen,
+                    onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 10.dp, bottom = 10.dp)
+                )
+            }
+
+            val emoteLocalId = viewerPlayerId ?: state.seatOrder.firstOrNull()
+            if (emoteLocalId != null) {
+                TabletopEmoteOverlayLayer(
+                    localPlayerId = emoteLocalId,
+                    seatOrder = state.seatOrder,
+                    isStripOpen = isEmoteStripOpen,
+                    onDismissStrip = { isEmoteStripOpen = false },
+                    topClearance = 56.dp,
+                    bottomStripClearance = 58.dp,
+                    bottomBubbleClearance = 76.dp
+                )
+            }
         }
     }
+}
+
+private fun triviaMonotonicNowMs(): Long = runCatching {
+    android.os.SystemClock.elapsedRealtime()
+}.getOrElse {
+    System.nanoTime() / 1_000_000L
 }
 
 @Composable

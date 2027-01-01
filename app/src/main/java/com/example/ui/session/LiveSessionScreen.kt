@@ -290,6 +290,10 @@ fun LiveSessionScreen(
     onSaveSnakesAndLaddersConfig: (com.example.game.snakesandladders.SnakesAndLaddersRulesConfig) -> Unit = {},
     onSaveBluffConfig: (com.example.game.bluff.BluffRulesConfig) -> Unit = {},
     onSaveGolYaPoochConfig: (com.example.game.golyapooch.GolYaPoochRulesConfig) -> Unit = {},
+    onSaveDabernaConfig: (com.example.game.daberna.DabernaRulesConfig) -> Unit = {},
+    onSavePantomimeConfig: (com.example.game.pantomime.PantomimeRulesConfig) -> Unit = {},
+    onSaveSherYadetNareConfig: (com.example.game.sheryadetnare.SherYadetNareRulesConfig) -> Unit = {},
+    onSaveTriviaConfig: (com.example.game.trivia.TriviaRulesConfig) -> Unit = {},
     onSaveTakhtehGachiConfig: (com.example.game.takhtehgachi.TakhtehGachiConfig) -> Unit = {},
     onStartMatch: () -> Unit,
     onKickPlayer: (PlayerId) -> Unit,
@@ -550,7 +554,11 @@ fun LiveSessionScreen(
             uiState.showFootballSettingsSheet ||
             uiState.showSnakesAndLaddersSettingsSheet ||
             uiState.showBluffSettingsSheet ||
-            uiState.showGolYaPoochSettingsSheet
+            uiState.showGolYaPoochSettingsSheet ||
+            uiState.showDabernaSettingsSheet ||
+            uiState.showPantomimeSettingsSheet ||
+            uiState.showSherYadetNareSettingsSheet ||
+            uiState.showTriviaSettingsSheet
         )
     val isMatchFinishedNow = room.phase == RoomPhase.IN_MATCH && (
         esmState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ||
@@ -929,6 +937,46 @@ fun LiveSessionScreen(
             onApply = onSaveGolYaPoochConfig,
             onDismiss = onCloseEsmFamilSettings
         )
+    } else if (uiState.showDabernaSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.daberna.DabernaRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.daberna.DabernaRulesConfig() }
+        }
+        com.example.ui.daberna.DabernaSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveDabernaConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showPantomimeSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.pantomime.PantomimeRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.pantomime.PantomimeRulesConfig() }
+        }
+        com.example.ui.pantomime.PantomimeSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSavePantomimeConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showSherYadetNareSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.sheryadetnare.SherYadetNareRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.sheryadetnare.SherYadetNareRulesConfig() }
+        }
+        com.example.ui.sheryadetnare.SherYadetNareSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveSherYadetNareConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
+    } else if (uiState.showTriviaSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            com.example.game.trivia.TriviaRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { com.example.game.trivia.TriviaRulesConfig() }
+        }
+        com.example.ui.trivia.TriviaSettingsSheet(
+            currentConfig = currentConfig,
+            onApply = onSaveTriviaConfig,
+            onDismiss = onCloseEsmFamilSettings
+        )
     } else if (room.phase == RoomPhase.IN_MATCH && menschState != null) {
         when (menschState.phase) {
             MenschPhase.AWAITING_ROLL,
@@ -1041,7 +1089,8 @@ fun LiveSessionScreen(
             onNextTurn = onNextPantomimeTurn,
             onRematch = effectiveRematchAction,
             onExit = onLeaveRoomGracefully,
-            modifier = modifier
+            modifier = modifier,
+            isHost = room.humanHostPlayerId == snapshot.localPlayerId
         )
     } else if (room.phase == RoomPhase.IN_MATCH && snakesState != null) {
         SnakesAndLaddersGameplayScreen(

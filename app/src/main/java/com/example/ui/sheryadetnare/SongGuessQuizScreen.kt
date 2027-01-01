@@ -539,7 +539,7 @@ fun SongGuessQuizScreen(
                     title = {
                         Column {
                             Text(
-                                text = if (quizState == null) "🎤 استیج حدس آهنگ — شعر یادت نره" else quizState!!.currentRound.challengeMode.labelFa,
+                                text = if (quizState == null) "استیج حدس آهنگ — شعر یادت نره" else quizState!!.currentRound.challengeMode.labelFa,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = VinylGoldLight,
@@ -767,7 +767,7 @@ fun SongGuessQuizScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "🎵 ${PersianDigits.format(activeTrackList.size)} آهنگ آماده برای مسابقه!",
+                                        text = "${PersianDigits.format(activeTrackList.size)} آهنگ آماده برای مسابقه!",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = VinylEmerald
@@ -1358,7 +1358,7 @@ fun SongGuessQuizScreen(
                                             )
                                             Text(
                                                 text = if (wasCorrect) {
-                                                    "آفرین! +${PersianDigits.format(round.pointsAwarded)} امتیاز ثبت شد 🎉"
+                                                    "آفرین! +${PersianDigits.format(round.pointsAwarded)} امتیاز ثبت شد!"
                                                 } else {
                                                     "اشکالی ندارد! در دور بعدی جبران کنید."
                                                 },

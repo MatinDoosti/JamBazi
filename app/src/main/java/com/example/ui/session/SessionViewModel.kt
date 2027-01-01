@@ -130,6 +130,10 @@ data class SessionScreenUiState(
     val showSnakesAndLaddersSettingsSheet: Boolean = false,
     val showBluffSettingsSheet: Boolean = false,
     val showGolYaPoochSettingsSheet: Boolean = false,
+    val showDabernaSettingsSheet: Boolean = false,
+    val showPantomimeSettingsSheet: Boolean = false,
+    val showSherYadetNareSettingsSheet: Boolean = false,
+    val showTriviaSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
@@ -830,7 +834,11 @@ class SessionViewModel(
                 showFootballSettingsSheet = selectedGameId == com.example.game.football.FootballConstants.GAME_ID,
                 showSnakesAndLaddersSettingsSheet = selectedGameId == com.example.game.snakesandladders.SnakesAndLaddersConstants.GAME_ID,
                 showBluffSettingsSheet = selectedGameId == com.example.game.bluff.BluffConstants.GAME_ID,
-                showGolYaPoochSettingsSheet = selectedGameId == com.example.game.golyapooch.GolYaPoochConstants.GAME_ID
+                showGolYaPoochSettingsSheet = selectedGameId == com.example.game.golyapooch.GolYaPoochConstants.GAME_ID,
+                showDabernaSettingsSheet = selectedGameId == com.example.game.daberna.DabernaConstants.GAME_ID,
+                showPantomimeSettingsSheet = selectedGameId == com.example.game.pantomime.PantomimeConstants.GAME_ID,
+                showSherYadetNareSettingsSheet = selectedGameId == com.example.game.sheryadetnare.SherYadetNareConstants.GAME_ID,
+                showTriviaSettingsSheet = selectedGameId == com.example.game.trivia.TriviaConstants.GAME_ID
             )
         }
     }
@@ -859,7 +867,11 @@ class SessionViewModel(
                 showFootballSettingsSheet = false,
                 showSnakesAndLaddersSettingsSheet = false,
                 showBluffSettingsSheet = false,
-                showGolYaPoochSettingsSheet = false
+                showGolYaPoochSettingsSheet = false,
+                showDabernaSettingsSheet = false,
+                showPantomimeSettingsSheet = false,
+                showSherYadetNareSettingsSheet = false,
+                showTriviaSettingsSheet = false
             )
         }
     }
@@ -901,6 +913,10 @@ class SessionViewModel(
                 showSnakesAndLaddersSettingsSheet = false,
                 showBluffSettingsSheet = false,
                 showGolYaPoochSettingsSheet = false,
+                showDabernaSettingsSheet = false,
+                showPantomimeSettingsSheet = false,
+                showSherYadetNareSettingsSheet = false,
+                showTriviaSettingsSheet = false,
                             localErrorFa = null,
                             statusMessageFa = "تنظیمات «دسته‌جور» در اتاق ثبت شد."
                         )
@@ -1871,6 +1887,130 @@ class SessionViewModel(
             } else {
                 _uiState.update {
                     it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات گل یا پوچ.")
+                }
+            }
+        }
+    }
+
+    fun saveDabernaConfig(config: com.example.game.daberna.DabernaRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.daberna.DabernaConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.daberna.DabernaConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showDabernaSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «دبرنا» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات دبرنا.")
+                }
+            }
+        }
+    }
+
+    fun savePantomimeConfig(config: com.example.game.pantomime.PantomimeRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.pantomime.PantomimeConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.pantomime.PantomimeConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showPantomimeSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «پانتومیم» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات پانتومیم.")
+                }
+            }
+        }
+    }
+
+    fun saveSherYadetNareConfig(config: com.example.game.sheryadetnare.SherYadetNareRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.sheryadetnare.SherYadetNareConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.sheryadetnare.SherYadetNareConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showSherYadetNareSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «شعر یادت نره» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات شعر یادت نره.")
+                }
+            }
+        }
+    }
+
+    fun saveTriviaConfig(config: com.example.game.trivia.TriviaRulesConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = com.example.game.trivia.TriviaConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = com.example.game.trivia.TriviaConstants.GAME_ID,
+            customOptions = com.example.domain.model.LanTournamentCodec.mergePreservingTournament(
+                existingOptions = existingSettings.customOptions,
+                newGameOptions = config.toRawConfigMap()
+            )
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showTriviaSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «اطلاعات عمومی» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات اطلاعات عمومی.")
                 }
             }
         }

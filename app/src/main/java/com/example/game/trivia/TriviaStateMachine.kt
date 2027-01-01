@@ -1062,11 +1062,23 @@ class TriviaStateMachine(
         }
 
         val nextAlive = updatedState.alivePlayerIds
+        val seatOrderList = st.seatOrder.ifEmpty { updatedState.playersById.keys.toList() }
+        fun nextAliveCircularAfter(departing: PlayerId): PlayerId? {
+            if (nextAlive.isEmpty()) return null
+            val startIdx = seatOrderList.indexOf(departing)
+            if (startIdx < 0) return nextAlive.firstOrNull()
+            for (step in 1..seatOrderList.size) {
+                val candidate = seatOrderList[(startIdx + step) % seatOrderList.size]
+                if (candidate in nextAlive) return candidate
+            }
+            return nextAlive.firstOrNull()
+        }
+
         if (st.phase == TriviaPhase.CATEGORY_SELECTION && st.categoryPickerPlayerId == playerId) {
-            val nextPicker = nextAlive.firstOrNull() ?: st.categoryPickerPlayerId
+            val nextPicker = nextAliveCircularAfter(playerId) ?: st.categoryPickerPlayerId
             internalState = updatedState.copy(
                 categoryPickerPlayerId = nextPicker,
-                activePlayerId = if (st.config.playMode == TriviaPlayMode.HOTSEAT_TURN_BASED) nextPicker else nextPicker,
+                activePlayerId = nextPicker,
                 sequenceNumber = st.sequenceNumber + 1L,
                 lastEventLogicalMs = st.lastEventLogicalMs + 1L
             )
@@ -1075,7 +1087,7 @@ class TriviaStateMachine(
 
         if (st.phase == TriviaPhase.QUESTION_ACTIVE && st.currentQuestion != null) {
             if (st.config.playMode == TriviaPlayMode.HOTSEAT_TURN_BASED && st.activePlayerId == playerId) {
-                val nextActive = nextAlive.firstOrNull() ?: st.activePlayerId
+                val nextActive = nextAliveCircularAfter(playerId) ?: st.activePlayerId
                 internalState = updatedState.copy(
                     activePlayerId = nextActive,
                     sequenceNumber = st.sequenceNumber + 1L,
@@ -1083,7 +1095,12 @@ class TriviaStateMachine(
                 )
                 return GameTransitionOutcome.Applied("trivia_active_handoff_on_leave")
             }
-            if (nextAlive.isNotEmpty() && nextAlive.all { it in updatedState.currentAnswers }) {
+            // In sealed mode (correctIndex == -1), never reveal an invalid -1 answer!
+            // Keep QUESTION_ACTIVE so the dealer's lifecycle driver publishes the real unsealed reveal.
+            if (st.currentQuestion.correctIndex >= 0 &&
+                nextAlive.isNotEmpty() &&
+                nextAlive.all { it in updatedState.currentAnswers }
+            ) {
                 internalState = updatedState.copy(
                     phase = TriviaPhase.ANSWER_REVEAL,
                     lastReveal = TriviaRoundReveal(

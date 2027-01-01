@@ -90,6 +90,9 @@ import com.example.game.pantomime.PantomimeTurnOutcome
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.ShockwaveRippleOverlay
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.Card3DFlip
@@ -121,17 +124,26 @@ fun PantomimeGameplayScreen(
     onNextTurn: () -> Unit = {},
     onRematch: () -> Unit = {},
     onExit: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isHost: Boolean = false
 ) {
     val haptics = rememberTabletopHaptics()
     val animationsEnabled = LocalTabletopAnimationsEnabled.current && !GamePacingConfig.instantForTests
     val animSpeed = LocalGameAnimationSpeed.current
 
     val isLocalActor = isSharedDevice || (state.activeActorPlayerId != null && state.activeActorPlayerId == localPlayerId)
+    val localTeamId = state.seats[localPlayerId]?.teamId
+    val activeTeamId = state.activeTeam?.teamId
+    val canJudgeTurn = isSharedDevice || (
+        localPlayerId != state.activeActorPlayerId &&
+            (state.teams.size <= 1 || activeTeamId == null || localTeamId != activeTeamId)
+        )
+    val canSkipTurn = isSharedDevice || isLocalActor || isHost
     val actorName = state.activeActorPlayerId?.let { state.seats[it]?.displayName } ?: "اجراکننده"
     val remainingSec = state.remainingTurnSeconds(logicalNowMs)
     val isFinished = state.phase == PantomimePhase.MATCH_FINISHED
     var showRulesModal by remember { mutableStateOf(false) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
 
     val mood = resolvePantomimeStageMood(
         phase = state.phase,
@@ -140,9 +152,9 @@ fun PantomimeGameplayScreen(
     )
 
     val scope = rememberCoroutineScope()
-    val foulShake = remember { Animatable(0f) }
-    var ceremonyBanner by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var ceremonySeq by remember { mutableIntStateOf(0) }
+    val foulShake = remember(state.matchId) { Animatable(0f) }
+    var ceremonyBanner by remember(state.matchId) { mutableStateOf<Pair<Int, String>?>(null) }
+    var ceremonySeq by remember(state.matchId) { mutableIntStateOf(0) }
 
     fun triggerFoulShake() {
         if (!animationsEnabled || GamePacingConfig.instantForTests) return
@@ -194,7 +206,7 @@ fun PantomimeGameplayScreen(
     }
 
     // Low-time warning pulse at 10s mark
-    var warnedLowTimeTurn by remember { mutableStateOf(-1) }
+    var warnedLowTimeTurn by remember(state.matchId) { mutableIntStateOf(-1) }
     LaunchedEffect(state.phase, state.turnNumber, remainingSec) {
         if (state.phase == PantomimePhase.ACTING_LIVE &&
             remainingSec != null &&
@@ -204,6 +216,7 @@ fun PantomimeGameplayScreen(
         ) {
             warnedLowTimeTurn = state.turnNumber
             haptics.accentPulse()
+            GameSfxSynthesizer.play(GameSfxCue.TIMER_TICK_URGENT)
         }
     }
 
@@ -310,6 +323,8 @@ fun PantomimeGameplayScreen(
                         actorName = actorName,
                         isSharedDevice = isSharedDevice,
                         isLocalActor = isLocalActor,
+                        canJudgeTurn = canJudgeTurn,
+                        canSkipTurn = canSkipTurn,
                         logicalNowMs = logicalNowMs,
                         isLandscape = isLandscape,
                         isCompact = isCompactPortrait,
@@ -317,13 +332,13 @@ fun PantomimeGameplayScreen(
                         flipDurationMs = if (!animationsEnabled) 0 else animSpeed.scaleDurationMs(480),
                         onPeekToggle = { haptics.lightTap() },
                         onMarkGuessed = {
-                            haptics.accentPulse()
-                            GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+                            haptics.celebrationBurst()
+                            GameSfxSynthesizer.play(GameSfxCue.GUESS_CORRECT_DING)
                             onMarkGuessed()
                         },
                         onRecordFoul = {
-                            haptics.accentPulse()
-                            GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                            haptics.wrongThud()
+                            GameSfxSynthesizer.play(GameSfxCue.WRONG_BUZZ)
                             triggerFoulShake()
                             onRecordFoul()
                         },
@@ -410,6 +425,15 @@ fun PantomimeGameplayScreen(
             }
         }
 
+        ShockwaveRippleOverlay(
+            triggerKey = ceremonyBanner?.first?.let { "${state.matchId}:$it" },
+            ringColor = PantomimeStagePalette.BrassBright,
+            ringCount = 2,
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(19f)
+        )
+
         if (isFinished && animationsEnabled) {
             ConfettiCannonOverlay(
                 active = true,
@@ -418,6 +442,28 @@ fun PantomimeGameplayScreen(
                     .zIndex(20f)
             )
         }
+
+        if (!isFinished) {
+            TabletopEmoteTriggerButton(
+                isOpen = isEmoteStripOpen,
+                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 10.dp, bottom = 10.dp)
+                    .zIndex(22f)
+            )
+        }
+
+        TabletopEmoteOverlayLayer(
+            localPlayerId = localPlayerId,
+            seatOrder = state.seats.keys.toList(),
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            topClearance = 56.dp,
+            bottomStripClearance = 58.dp,
+            bottomBubbleClearance = 76.dp
+        )
     }
 }
 
@@ -1304,6 +1350,8 @@ private fun PantomimeActingLiveSection(
     actorName: String,
     isSharedDevice: Boolean,
     isLocalActor: Boolean,
+    canJudgeTurn: Boolean,
+    canSkipTurn: Boolean,
     logicalNowMs: Long,
     isLandscape: Boolean,
     isCompact: Boolean,
@@ -1507,6 +1555,7 @@ private fun PantomimeActingLiveSection(
             BeveledGameButton(
                 text = "حدس درست! (${pmBidiIsolate("+${PersianDigits.format(difficulty.points)}")} امتیاز)",
                 onClick = onMarkGuessed,
+                enabled = canJudgeTurn,
                 icon = Icons.Filled.CheckCircle,
                 topColor = PantomimeStagePalette.EmeraldAccent,
                 bottomLipColor = PantomimeStagePalette.EmeraldDeep,
@@ -1525,6 +1574,7 @@ private fun PantomimeActingLiveSection(
                 BeveledGameButton(
                     text = "خطا!",
                     onClick = onRecordFoul,
+                    enabled = canJudgeTurn,
                     icon = Icons.Filled.Warning,
                     topColor = Color(0xFFEF4444),
                     bottomLipColor = PantomimeStagePalette.RubyDeep,
@@ -1539,6 +1589,7 @@ private fun PantomimeActingLiveSection(
                 BeveledGameButton(
                     text = "پاس",
                     onClick = onSkipTurn,
+                    enabled = canSkipTurn,
                     icon = Icons.Filled.SkipNext,
                     topColor = PantomimeStagePalette.SkipIndigo,
                     bottomLipColor = PantomimeStagePalette.SkipIndigoDeep,
@@ -1549,6 +1600,15 @@ private fun PantomimeActingLiveSection(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("pantomime_skip_button")
+                )
+            }
+            if (!canJudgeTurn && !canSkipTurn) {
+                Text(
+                    text = "فقط تیم مقابل می‌تواند خطا یا حدس درست را ثبت کند.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PantomimeStagePalette.BrassBright.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
